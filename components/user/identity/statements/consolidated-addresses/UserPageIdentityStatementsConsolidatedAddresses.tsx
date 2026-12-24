@@ -11,11 +11,12 @@ import ButtonLink from "@/components/utils/button/ButtonLink";
 import type { ApiConsolidationRegistrationsPage } from "@/generated/models/ApiConsolidationRegistrationsPage";
 import type { ApiIdentity } from "@/generated/models/ApiIdentity";
 import type { ApiWallet } from "@/generated/models/ApiWallet";
-import { amIUser, createPossessionStr } from "@/helpers/Helpers";
+import { amIUser } from "@/helpers/Helpers";
 import { commonApiFetch } from "@/services/api/common-api";
 import { useQueries } from "@tanstack/react-query";
 import { AnimatePresence } from "framer-motion";
 import UserPageIdentityStatementsConsolidatedAddressesItem from "./UserPageIdentityStatementsConsolidatedAddressesItem";
+import { getOwnerHeading } from "../utils/owner-heading";
 import { useConsolidationPolicy } from "@/hooks/useConsolidationPolicy";
 import { useBrowserLocale } from "@/hooks/useBrowserLocale";
 import { useIdentityEditingPaused } from "@/hooks/useIdentityMovePhase";
@@ -195,9 +196,11 @@ export default function UserPageIdentityStatementsConsolidatedAddresses({
       <div className="tw-flex tw-items-center tw-justify-between tw-gap-3">
         <h3 className="tw-m-0 tw-min-w-0 tw-break-words tw-text-lg tw-font-semibold tw-leading-7 tw-tracking-tight tw-text-iron-100">
           {heading ??
-            t(locale, "user.profile.identity.statements.walletHeading", {
-              name: createPossessionStr(profile.handle ?? null),
-            })}
+            getOwnerHeading(
+              locale,
+              "user.profile.identity.statements.walletHeading",
+              profile.handle
+            )}
         </h3>
         {walletCount > 0 &&
           ((countLabel !== undefined && countLabel !== null) || !!limits) && (

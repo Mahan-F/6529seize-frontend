@@ -102,7 +102,7 @@ describe("UserPageIdentityStatementsConsolidatedAddresses", () => {
       expect(
         screen.getByRole("heading", {
           name: t(locale, "user.profile.identity.statements.walletHeading", {
-            name: "alice's",
+            name: locale.startsWith("en-") ? "alice's" : "alice",
           }),
         })
       ).toBeInTheDocument();

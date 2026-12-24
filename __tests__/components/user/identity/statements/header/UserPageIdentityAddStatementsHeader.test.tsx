@@ -76,6 +76,36 @@ describe("UserPageIdentityAddStatementsHeader", () => {
     );
   });
 
+  it.each([
+    ["en-US", "alice", "alice's ID Statements"],
+    ["en-US", "James", "James' ID Statements"],
+    ["en-GB", "alice", "alice's ID Statements"],
+    ["fr-FR", "alice", "Déclarations d’identité de alice"],
+    ["es-ES", "James", "Declaraciones de identidad de James"],
+    ["ja-JP", "alice", "aliceのIDステートメント"],
+    ["es-ES", null, "Declaraciones de identidad de"],
+  ])(
+    "adds the English possessive only to the English heading: %s, %s",
+    (locale, handle, heading) => {
+      mockedUseSeize.mockReturnValue({ address: undefined });
+      const languages = jest
+        .spyOn(navigator, "languages", "get")
+        .mockReturnValue([locale]);
+      try {
+        render(
+          <UserPageIdentityAddStatementsHeader
+            profile={{ ...profile, handle }}
+          />
+        );
+        expect(
+          screen.getByRole("heading", { name: heading })
+        ).toBeInTheDocument();
+      } finally {
+        languages.mockRestore();
+      }
+    }
+  );
+
   it("hides add button when not my profile", () => {
     mockedUseSeize.mockReturnValue({ address: "0x2" });
     render(
