@@ -21,7 +21,7 @@ import type { UseWaveRealtimeUpdaterProps } from "@/contexts/wave/hooks/useWaveR
 let mockGapSyncEnabled = true;
 const mockWebSocketCallbacks = new Map<
   WsMessageType,
-  Set<(messageData: unknown) => void>
+  Set<(messageData: unknown, metadata: { receivedAt: number }) => void>
 >();
 
 jest.mock("@/contexts/wave/hooks/useWaveRealtimeUpdater.flags", () => ({
@@ -198,7 +198,7 @@ const emit = async (type: WsMessageType, data: unknown) => {
   const callbacks = mockWebSocketCallbacks.get(type);
   if (!callbacks?.size) throw new Error(`No callback for ${type}`);
   await act(async () => {
-    callbacks.forEach((callback) => callback(data));
+    callbacks.forEach((callback) => callback(data, { receivedAt: Date.now() }));
     await Promise.resolve();
   });
 };

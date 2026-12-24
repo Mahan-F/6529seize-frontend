@@ -61,6 +61,7 @@ const emitDropUpdate = ({
   createdAt = 30,
   reason,
   serialNo,
+  serverReceivedAt,
   waveId = "wave2",
   isReply = false,
 }: {
@@ -68,6 +69,7 @@ const emitDropUpdate = ({
   readonly createdAt?: number;
   readonly reason?: string;
   readonly serialNo?: number;
+  readonly serverReceivedAt?: number;
   readonly waveId?: string;
   readonly isReply?: boolean;
 } = {}) => {
@@ -86,7 +88,7 @@ const emitDropUpdate = ({
   }
 
   act(() => {
-    wsCallback(message);
+    wsCallback(message, { serverReceivedAt, receivedAt: Date.now() });
   });
 };
 
@@ -314,6 +316,42 @@ describe("useNewDropCounter", () => {
       result.current.unreadStore.getNewDropsCounts()["wave2"]?.count ?? 0
     ).toBe(0);
     expect(refetch).not.toHaveBeenCalled();
+  });
+
+  it("does not count a boost on an old message", () => {
+    const refetch = jest.fn();
+    const { result } = renderHook(
+      () => useTestNewDropCounter(null, waves, refetch),
+      { wrapper }
+    );
+
+    // A boost sends the boosted message again, with no reason.
+    emitDropUpdate({ createdAt: 200, serialNo: 7, serverReceivedAt: 5000 });
+    expect(
+      result.current.unreadStore.getNewDropsCounts()["wave2"]
+    ).toBeUndefined();
+
+    emitDropUpdate({ createdAt: 6010, serialNo: 51, serverReceivedAt: 6000 });
+    expect(result.current.unreadStore.getNewDropsCounts()["wave2"]).toEqual({
+      count: 1,
+      latestDropTimestamp: 6010,
+      firstUnreadSerialNo: 51,
+    });
+    expect(refetch).not.toHaveBeenCalled();
+  });
+
+  it("counts a new message once when it is boosted after it arrives", () => {
+    const { result } = renderHook(
+      () => useTestNewDropCounter(null, waves, jest.fn()),
+      { wrapper }
+    );
+
+    emitDropUpdate({ createdAt: 6010, serialNo: 51, serverReceivedAt: 6000 });
+    emitDropUpdate({ createdAt: 6010, serialNo: 51, serverReceivedAt: 7000 });
+
+    expect(result.current.unreadStore.getNewDropsCounts()["wave2"]?.count).toBe(
+      1
+    );
   });
 
   it("counts only content compact refs and preserves poll-response suppression", () => {

@@ -386,7 +386,18 @@ function useNewDropCounter(
 
   useWebSocketMessage<WsDropUpdateMessage["data"]>(
     WsMessageType.DROP_UPDATE,
-    handleDropUpdate
+    (message, { serverReceivedAt }) => {
+      // Boosts and edits send an existing drop again. It was created before the
+      // server received the request behind the frame; a new drop, after.
+      if (
+        serverReceivedAt !== undefined &&
+        message.created_at < serverReceivedAt
+      ) {
+        return;
+      }
+      handleDropUpdate(message);
+    },
+    { withMetadata: true }
   );
 
   useWebSocketMessage<unknown>(

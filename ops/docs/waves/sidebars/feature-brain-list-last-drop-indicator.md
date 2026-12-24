@@ -73,6 +73,8 @@ the line stays hidden.
   is visible again.
 - Poll-response websocket updates refresh poll data but do not update row
   unread/new-drop badges.
+- Websocket updates to an existing drop, such as a boost or an edit, do not add
+  to the row's unread badge.
 - Returning to a visible tab resets the active row's live new-drop counter and
   keeps `Last drop`.
 - Muted rows ignore live websocket timestamp/unread updates, but later list
