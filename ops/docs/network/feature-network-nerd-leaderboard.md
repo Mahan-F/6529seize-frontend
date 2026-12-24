@@ -46,6 +46,7 @@ It has two focus modes:
 - `SZN` is enabled only when `Collection` is `Memes`, or `Collectors` is `Memes` or `Meme SZN Set`.
 - Leaving those memes filters resets `SZN` back to `All`.
 - Wallet search tokens are shared across both focus modes.
+- Changing a filter or the wallet search returns the table to page 1.
 - Switching focus remounts the active table, so each focus returns to default sort/page.
 
 ## Data and Display Behavior

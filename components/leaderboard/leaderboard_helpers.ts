@@ -158,6 +158,28 @@ async function fetchLeaderboardData<T extends LeaderboardItem>(
   };
 }
 
+/** Holds the table's page, and goes back to page 1 when a filter changes. */
+export function useLeaderboardPage(filters: {
+  searchWallets: string[];
+  content: Content;
+  collector: Collector;
+  selectedSeason: number;
+}) {
+  const filtersKey = JSON.stringify([
+    filters.searchWallets,
+    filters.content,
+    filters.collector,
+    filters.selectedSeason,
+  ]);
+  const [page, setPage] = useState(1);
+  const [pageFiltersKey, setPageFiltersKey] = useState(filtersKey);
+  if (filtersKey !== pageFiltersKey) {
+    setPageFiltersKey(filtersKey);
+    setPage(1);
+  }
+  return [page, setPage] as const;
+}
+
 export function useFetchLeaderboard<T extends LeaderboardItem>(
   endpoint: string,
   page: number,
