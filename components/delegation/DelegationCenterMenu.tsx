@@ -173,8 +173,23 @@ export default function DelegationCenterMenu(props: Readonly<Props>) {
     previousConnectedAddress.current = connectedAddress;
   }, [connectedAddress, section, setAddressQuery]);
 
-  const { toast, showToast, showDelegationToast, setToastVisibility } =
-    useDelegationToast();
+  const {
+    toast,
+    showToast,
+    showDelegationToast,
+    clearDelegationToast,
+    setToastVisibility,
+  } = useDelegationToast();
+
+  // Each form is mounted for one connected account. When that account changes
+  // or disconnects, the form that was updating the dialog is gone, and a
+  // pending dialog has no close button.
+  const formAccount = hasConnectedWallet
+    ? connectedAddress.toLowerCase()
+    : undefined;
+  useEffect(() => {
+    clearDelegationToast();
+  }, [formAccount, clearDelegationToast]);
 
   function printContent() {
     if (

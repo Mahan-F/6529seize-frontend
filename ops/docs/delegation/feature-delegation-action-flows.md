@@ -238,6 +238,9 @@ wallet, in a safe order.
 - After wallet approval, toast shows `Transaction submitted...` with a `view`
   explorer link.
 - After confirmation, toast updates to `Transaction Successful!`.
+- If the connected account changes or disconnects while the toast is open, the
+  toast closes. Check the result of the transaction in the wallet or on the
+  block explorer.
 - Missing or invalid form inputs show inline under `Errors`.
 - Chain mismatch can surface as `Switch to Ethereum Mainnet` or
   `Switch to Sepolia Network`.

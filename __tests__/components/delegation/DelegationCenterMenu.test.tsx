@@ -17,14 +17,26 @@ jest.mock("@/components/delegation/walletChecker/WalletChecker", () => () => (
   <div />
 ));
 jest.mock("@/components/delegation/NewDelegation", () => {
-  return function MockNewDelegation() {
+  return function MockNewDelegation(props: {
+    onSetToast: (toast: { status: "submitted"; title: string }) => void;
+  }) {
     const [value, setValue] = jest.requireActual("react").useState("");
     return (
-      <input
-        aria-label="Mock delegation address"
-        value={value}
-        onChange={(event) => setValue(event.target.value)}
-      />
+      <>
+        <input
+          aria-label="Mock delegation address"
+          value={value}
+          onChange={(event) => setValue(event.target.value)}
+        />
+        <button
+          type="button"
+          onClick={() =>
+            props.onSetToast({ status: "submitted", title: "Mock transaction" })
+          }
+        >
+          Mock submit
+        </button>
+      </>
     );
   };
 });
@@ -311,6 +323,39 @@ describe("DelegationCenterMenu links", () => {
     expect(
       screen.getByRole("textbox", { name: "Mock delegation address" })
     ).toHaveValue("");
+  });
+
+  it.each([
+    {
+      change: "the connected account changes",
+      apply: () => {
+        mockConnectedAddress = "0xdef";
+      },
+    },
+    {
+      change: "the account is no longer connected",
+      apply: () => {
+        mockIsConnected = false;
+      },
+    },
+  ])("closes a pending transaction dialog when $change", async ({ apply }) => {
+    const { default: Menu } =
+      await import("@/components/delegation/DelegationCenterMenu");
+    const actionProps = {
+      ...props,
+      section: DelegationCenterSection.REGISTER_DELEGATION,
+    };
+    const { rerender } = render(<Menu {...actionProps} />);
+    fireEvent.click(screen.getByRole("button", { name: "Mock submit" }));
+    rerender(<Menu {...actionProps} />);
+    expect(
+      screen.getByRole("dialog", { name: "Mock transaction" })
+    ).toBeInTheDocument();
+
+    apply();
+    rerender(<Menu {...actionProps} />);
+
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
   it("keeps the guided consolidation flow mounted while signers switch wallets", async () => {
