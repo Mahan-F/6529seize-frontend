@@ -50,9 +50,9 @@ function CompactHeaderSubmitButton({
   const locale = useBrowserLocale();
   const deadlineDescriptionId = useId();
   const endTime = action.submissionEndTime ?? null;
-  useCountdown(endTime);
+  const { now } = useCountdown(endTime);
   const zone = useDisplayTimeZone();
-  const urgency = getMemesSubmissionUrgency(endTime);
+  const urgency = getMemesSubmissionUrgency(endTime, now);
   const deadlineMessage =
     urgency && endTime !== null
       ? getMemesSubmissionDeadlineMessage(urgency, endTime, zone, locale)

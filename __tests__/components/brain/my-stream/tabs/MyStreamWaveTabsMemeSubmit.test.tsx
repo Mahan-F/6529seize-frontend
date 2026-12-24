@@ -57,7 +57,10 @@ function renderComponent(info: any, iconOnly = false) {
 describe("MyStreamWaveTabsMemeSubmit", () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    useCountdown.mockReturnValue("soon");
+    useCountdown.mockImplementation(() => ({
+      text: "soon",
+      now: Date.now(),
+    }));
     mockDisplayTimeZone = LOCAL_DISPLAY_TIME_ZONE;
   });
 
@@ -238,8 +241,10 @@ describe("MyStreamWaveTabsMemeSubmit", () => {
     (iconOnly) => {
       const now = Date.now();
       useCountdown.mockImplementation(
-        (_target: number, formatShort: ShortCountdownFormatter) =>
-          formatShort(3, 0)
+        (_target: number, formatShort: ShortCountdownFormatter) => ({
+          text: formatShort(3, 0),
+          now,
+        })
       );
       const { onSubmit } = renderComponent(
         {
@@ -283,8 +288,10 @@ describe("MyStreamWaveTabsMemeSubmit", () => {
   it("shows one remaining submission and a complete urgent countdown", () => {
     const now = Date.now();
     useCountdown.mockImplementation(
-      (_target: number, formatShort: ShortCountdownFormatter) =>
-        formatShort(0, 20)
+      (_target: number, formatShort: ShortCountdownFormatter) => ({
+        text: formatShort(0, 20),
+        now,
+      })
     );
     renderComponent({
       ...baseInfo,

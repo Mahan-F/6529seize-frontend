@@ -30,27 +30,27 @@ describe("useCountdown", () => {
 
   it("returns empty string when target is null", () => {
     const { result } = renderHook(() => useCountdown(null));
-    expect(result.current).toBe("");
+    expect(result.current.text).toBe("");
   });
 
   it('updates countdown over time and ends at "Now"', () => {
     const target = now + 2 * 60 * 60 * 1000; // 2 hours
     const { result } = renderHook(() => useCountdown(target));
-    expect(result.current).toBe("in 2h 0m");
+    expect(result.current.text).toBe("in 2h 0m");
 
     // advance 5 minutes (interval < 1 day -> 5 minutes)
     act(() => {
       now += 5 * 60 * 1000;
       jest.advanceTimersByTime(5 * 60 * 1000);
     });
-    expect(result.current).toBe("in 1h 55m");
+    expect(result.current.text).toBe("in 1h 55m");
 
     // advance past target time
     act(() => {
       now = target + 1000;
       jest.advanceTimersByTime(5 * 60 * 1000);
     });
-    expect(result.current).toBe("Now");
+    expect(result.current.text).toBe("Now");
   });
 
   it("updates the supplied short message across the hour boundary", () => {
@@ -58,12 +58,27 @@ describe("useCountdown", () => {
     const { result } = renderHook(() =>
       useCountdown(target, (hours, minutes) => `${hours}:${minutes}`)
     );
-    expect(result.current).toBe("1:0");
+    expect(result.current.text).toBe("1:0");
     act(() => {
       now += 5 * 60 * 1000;
       jest.advanceTimersByTime(5 * 60 * 1000);
     });
-    expect(result.current).toBe("0:55");
+    expect(result.current.text).toBe("0:55");
+  });
+
+  it("speeds up as the target gets closer", () => {
+    nowSpy.mockRestore();
+    const minutes = 60 * 1000;
+    const target = Date.now() + 36 * 60 * minutes;
+    const { result } = renderHook(() => useCountdown(target));
+    act(() => {
+      jest.advanceTimersByTime((36 * 60 - 10) * minutes);
+    });
+    expect(result.current.text).toBe("in 10m");
+    act(() => {
+      jest.advanceTimersByTime(10 * minutes);
+    });
+    expect(result.current.text).toBe("Now");
   });
 
   it("dates a distant target in the display zone", () => {
@@ -78,11 +93,11 @@ describe("useCountdown", () => {
 
     mockDisplayTimeZone = { timeZone: "America/Los_Angeles", isLocal: false };
     const { result, rerender } = renderHook(() => useCountdown(target));
-    expect(result.current).toBe(dateIn("America/Los_Angeles"));
+    expect(result.current.text).toBe(dateIn("America/Los_Angeles"));
 
     mockDisplayTimeZone = { timeZone: "UTC", isLocal: false };
     rerender();
-    expect(result.current).toBe(dateIn("UTC"));
-    expect(result.current).not.toBe(dateIn("America/Los_Angeles"));
+    expect(result.current.text).toBe(dateIn("UTC"));
+    expect(result.current.text).not.toBe(dateIn("America/Los_Angeles"));
   });
 });

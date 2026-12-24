@@ -129,7 +129,7 @@ const MyStreamWaveTabsMemeSubmit: React.FC<MyStreamWaveTabsMemeSubmitProps> = ({
 
   // Get end time for ending soon countdown - must be called before any returns
   const endTimeForCountdown = waveInfo?.participation.endTime ?? null;
-  const closingBadge = useCountdown(endTimeForCountdown, (hours, minutes) => {
+  const countdown = useCountdown(endTimeForCountdown, (hours, minutes) => {
     const minuteCount = formatInteger(locale, minutes);
     if (hours === 0) {
       return t(locale, "waveStreamControls.closingMinutes", {
@@ -245,7 +245,8 @@ const MyStreamWaveTabsMemeSubmit: React.FC<MyStreamWaveTabsMemeSubmitProps> = ({
 
   const endTime = waveInfo.participation.endTime;
   const urgency = getMemesSubmissionUrgency(
-    waveInfo.participation.isWithinPeriod ? endTime : null
+    waveInfo.participation.isWithinPeriod ? endTime : null,
+    countdown.now
   );
   const isEndingVerySoon = urgency === "under-hour";
   const isEndingHighlyUrgent = urgency === "under-six-hours";
@@ -351,13 +352,13 @@ const MyStreamWaveTabsMemeSubmit: React.FC<MyStreamWaveTabsMemeSubmitProps> = ({
         {/* Show appropriate badges based on state */}
         {isEndingVerySoon && (
           <span className="tw-hidden tw-items-center tw-rounded-full tw-border tw-border-white/30 tw-bg-rose-600 tw-px-1.5 tw-py-0.5 tw-text-xs tw-font-medium tw-text-white motion-safe:tw-animate-pulse xl:tw-inline-flex">
-            {closingBadge}
+            {countdown.text}
           </span>
         )}
 
         {isEndingHighlyUrgent && !isEndingVerySoon && (
           <span className="tw-hidden tw-items-center tw-rounded-full tw-border tw-border-white/30 tw-bg-amber-700 tw-px-1.5 tw-py-0.5 tw-text-xs tw-font-medium tw-text-white xl:tw-inline-flex">
-            {closingBadge}
+            {countdown.text}
           </span>
         )}
 

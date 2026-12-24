@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useReducer } from "react";
+import { useEffect, useState } from "react";
 import { useDisplayTimeZone } from "@/hooks/useDisplayTimeZone";
 import {
   formatCountdown,
@@ -11,27 +11,24 @@ import {
  * Hook that provides auto-updating countdown text
  * @param targetTime Future timestamp in milliseconds or null
  * @param formatShort Optional full message for countdowns shorter than a day
- * @returns Formatted string that updates periodically
+ * @returns The countdown text and the time it was made for. Give `now` to any
+ * other value that depends on the clock: React Compiler caches a call that
+ * reads the clock itself, so that value would never change.
  */
 export function useCountdown(
   targetTime: number | null,
   formatShort?: ShortCountdownFormatter
-): string {
-  // Use reducer to trigger re-renders; display value is calculated during render
-  const [, forceUpdate] = useReducer((x) => x + 1, 0);
+): { text: string; now: number } {
+  const [now, setNow] = useState(() => Date.now());
   const zone = useDisplayTimeZone();
 
   useEffect(() => {
-    // Skip if no target time or already passed
-    if (targetTime === null || Date.now() >= targetTime) {
+    if (targetTime === null) {
       return;
     }
 
     // Determine update frequency based on time remaining
-    function getUpdateInterval(): number {
-      if (targetTime === null) return 0;
-      const timeRemaining = targetTime - Date.now();
-
+    function getUpdateInterval(timeRemaining: number): number {
       if (timeRemaining < 60 * 60 * 1000) {
         return 60 * 1000; // 1 minute updates when < 1 hour away
       }
@@ -42,20 +39,25 @@ export function useCountdown(
       return 60 * 60 * 1000; // 1 hour updates otherwise
     }
 
-    // Set interval for updates
-    const intervalTime = getUpdateInterval();
-    const interval = setInterval(() => {
-      // Stop updating if target reached
-      if (Date.now() >= targetTime) {
-        clearInterval(interval);
+    // Choose each delay from the time left, and stop once the target is reached
+    let timeout: ReturnType<typeof setTimeout>;
+    const update = () => {
+      const current = Date.now();
+      setNow(current);
+      const timeRemaining = targetTime - current;
+      if (timeRemaining > 0) {
+        timeout = setTimeout(
+          update,
+          Math.min(getUpdateInterval(timeRemaining), timeRemaining)
+        );
       }
-      forceUpdate();
-    }, intervalTime);
+    };
+    timeout = setTimeout(update, 0);
 
-    // Clean up interval on unmount or when targetTime changes
-    return () => clearInterval(interval);
+    // Clean up timeout on unmount or when targetTime changes
+    return () => clearTimeout(timeout);
   }, [targetTime]);
 
   // ✅ Calculate display during rendering (not in effect)
-  return formatCountdown(targetTime, zone, formatShort);
+  return { text: formatCountdown(targetTime, zone, formatShort, now), now };
 }
