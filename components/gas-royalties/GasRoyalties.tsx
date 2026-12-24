@@ -131,7 +131,7 @@ interface HeaderProps {
   setIsPrimary: (isPrimary: boolean) => void;
   setIsCustomBlocks: (iCustomBlocks: boolean) => void;
   setDateSelection: (dateSelection: DateIntervalsSelection) => void;
-  setDates: (fromDate: Date, toDate: Date) => void;
+  setDates: (fromDate: Date | undefined, toDate: Date | undefined) => void;
   setBlocks: (fromBlock: number, toBlock: number) => void;
 }
 
@@ -524,7 +524,7 @@ export function useSharedState() {
       setSelectedArtist,
       setIsPrimary,
       setIsCustomBlocks,
-      setDates: (fromDate: Date, toDate: Date) => {
+      setDates: (fromDate: Date | undefined, toDate: Date | undefined) => {
         setFromDate(fromDate);
         setToDate(toDate);
         setIsPrimary(false);

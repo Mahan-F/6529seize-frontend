@@ -18,7 +18,7 @@ interface Props {
   initial_from_block?: number | undefined;
   initial_to_block?: number | undefined;
   onApplyDate?:
-    | ((fromDate: Date, toDate: Date) => void)
+    | ((fromDate: Date | undefined, toDate: Date | undefined) => void)
     | undefined
     | undefined;
   onApplyBlock?:
@@ -120,7 +120,11 @@ export default function DatePickerModal(props: Readonly<Props>) {
       setError(t(locale, "datePicker.afterTodayError"));
       return;
     }
-    props.onApplyDate?.(new Date(fromDate), new Date(toDate));
+    // An empty field leaves that end of the range open.
+    props.onApplyDate?.(
+      fromDate ? new Date(fromDate) : undefined,
+      toDate ? new Date(toDate) : undefined
+    );
     props.onHide();
   }
 
