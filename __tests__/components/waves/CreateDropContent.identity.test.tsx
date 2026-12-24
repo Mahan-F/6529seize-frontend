@@ -586,6 +586,47 @@ describe("CreateDropContent identity picker flow", () => {
     expect(submitDrop).not.toHaveBeenCalled();
   });
 
+  it("keeps the mentions and references of saved storm parts when a GIF finishes the storm", async () => {
+    const mentionedUsers = [
+      { mentioned_profile_id: "alice-id", handle_in_content: "alice" },
+    ];
+    const mentionedWaves = [{ wave_id: "wave-2", wave_name_in_content: "Art" }];
+    const referencedNfts = [
+      { contract: "0xcontract", token: "1", name: "Seizing" },
+    ];
+    const { submitDrop } = renderSubject({
+      isDropMode: false,
+      drop: {
+        ...createStoredDrop(),
+        parts: [
+          {
+            content: "gm @[alice], see #[Art] and $[Seizing]",
+            quoted_drop: null,
+            media: [],
+          },
+        ],
+        mentioned_users: mentionedUsers,
+        mentioned_waves: mentionedWaves,
+        referenced_nfts: referencedNfts,
+      },
+    });
+
+    await userEvent.click(screen.getByText("select gif"));
+
+    await waitFor(() => {
+      expect(submitDrop).toHaveBeenCalledTimes(1);
+    });
+    expect(submitDrop.mock.calls[0]?.[0].drop).toMatchObject({
+      parts: [
+        { content: "gm @[alice], see #[Art] and $[Seizing]" },
+        { content: "https://example.com/test.gif" },
+      ],
+      mentioned_users: mentionedUsers,
+      mentioned_waves: mentionedWaves,
+      referenced_nfts: referencedNfts,
+    });
+  });
+
   it("auto-opens the picker and exits Drop mode when closed without a selection", async () => {
     const { onDropModeChange } = renderSubject();
 
