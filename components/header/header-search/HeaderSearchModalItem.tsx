@@ -325,7 +325,8 @@ export default function HeaderSearchModalItem({
 
   return (
     <div
-      onMouseEnter={() => onHover(true)}
+      // mouseenter also fires when the list moves under a resting pointer.
+      onMouseMove={() => onHover(true)}
       className={`${
         isSelected
           ? "tw-bg-iron-800 tw-ring-2 tw-ring-inset tw-ring-primary-400"

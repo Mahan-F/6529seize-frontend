@@ -24,7 +24,9 @@ the language of search.
 
 Use the result type tabs to narrow a search. When results arrive, screen
 readers can announce the count and query together. Use the arrow keys to
-move between results while typing. Press Escape to close search.
+move between results while typing. The result you select stays selected when
+more results arrive or the display language changes. Press Escape to close
+search.
 
 ## Advanced message search
 

@@ -10,11 +10,9 @@ import {
   useEffect,
   useMemo,
   useRef,
-  type Dispatch,
   type KeyboardEvent as ReactKeyboardEvent,
   type RefObject,
   type ReactNode,
-  type SetStateAction,
 } from "react";
 
 import { USER_PAGE_TAB_IDS } from "@/components/user/layout/userTabs.config";
@@ -89,15 +87,16 @@ const getHeaderSearchItemKey = (item: HeaderSearchModalItemType): string => {
   return JSON.stringify(item);
 };
 
-const getResultOptionId = (index: number) => `header-search-result-${index}`;
+const getResultOptionId = (item: HeaderSearchModalItemType) =>
+  `header-search-result-${getHeaderSearchItemKey(item)}`;
 const getGroupId = (group: PreviewGroup) =>
   `header-search-group-${group.category}`;
 interface HeaderSearchSiteResultsProps {
   readonly locale: MessageLocale;
   readonly messagesLocale: SupportedLocale;
   readonly inputRef: RefObject<HTMLInputElement | null>;
-  readonly selectedItemIndex: number;
-  readonly setSelectedItemIndex: Dispatch<SetStateAction<number>>;
+  readonly selectedItemKey: string | null;
+  readonly setSelectedItemKey: (key: string | null) => void;
   readonly messagesContent: ReactNode;
   readonly messageCount: number;
   readonly messagesLoading: boolean;
@@ -128,8 +127,8 @@ export function HeaderSearchSiteResults({
   locale,
   messagesLocale,
   inputRef,
-  selectedItemIndex,
-  setSelectedItemIndex,
+  selectedItemKey,
+  setSelectedItemKey,
   selectedCategory,
   setSelectedCategory,
   resultsByCategory,
@@ -262,14 +261,25 @@ export function HeaderSearchSiteResults({
       ? resultsByCategory[selectedCategory]
       : [];
   }, [previewGroups, resultsByCategory, selectedCategory]);
-  const activeItemIndex = Math.min(
-    selectedItemIndex,
-    Math.max(flattenedItems.length - 1, 0)
+  // Late results and a language change can move an item to another position,
+  // so the selection follows the item. The first result is the default.
+  const activeItemIndex = Math.max(
+    flattenedItems.findIndex(
+      (item) => getHeaderSearchItemKey(item) === selectedItemKey
+    ),
+    0
+  );
+  const selectItemAt = useCallback(
+    (index: number) => {
+      const item = flattenedItems[index];
+      if (item) setSelectedItemKey(getHeaderSearchItemKey(item));
+    },
+    [flattenedItems, setSelectedItemKey]
   );
 
   const handleCategorySelect = (category: CATEGORY) => {
     setSelectedCategory(category);
-    setSelectedItemIndex(0);
+    setSelectedItemKey(null);
     if (resultsPanelRef.current) resultsPanelRef.current.scrollTop = 0;
   };
 
@@ -343,12 +353,8 @@ export function HeaderSearchSiteResults({
           return;
         event.preventDefault();
         shouldScrollActiveItemRef.current = true;
-        setSelectedItemIndex((index) => {
-          if (event.key === "ArrowDown") {
-            return index >= flattenedItems.length - 1 ? 0 : index + 1;
-          }
-          return index <= 0 ? flattenedItems.length - 1 : index - 1;
-        });
+        const step = event.key === "ArrowDown" ? 1 : flattenedItems.length - 1;
+        selectItemAt((activeItemIndex + step) % flattenedItems.length);
         return;
       }
 
@@ -357,9 +363,7 @@ export function HeaderSearchSiteResults({
           return;
         event.preventDefault();
         shouldScrollActiveItemRef.current = true;
-        setSelectedItemIndex(
-          event.key === "Home" ? 0 : flattenedItems.length - 1
-        );
+        selectItemAt(event.key === "Home" ? 0 : flattenedItems.length - 1);
         return;
       }
 
@@ -369,13 +373,7 @@ export function HeaderSearchSiteResults({
       event.preventDefault();
       openItem(item);
     },
-    [
-      activeItemIndex,
-      derivedState,
-      flattenedItems,
-      openItem,
-      setSelectedItemIndex,
-    ]
+    [activeItemIndex, derivedState, flattenedItems, openItem, selectItemAt]
   );
 
   useEffect(() => {
@@ -387,9 +385,10 @@ export function HeaderSearchSiteResults({
 
   useEffect(() => {
     if (selectedCategory === CATEGORY.MESSAGES) return;
+    const activeItem = flattenedItems[activeItemIndex];
     const id =
-      derivedState === STATE.SUCCESS && flattenedItems[activeItemIndex]
-        ? getResultOptionId(activeItemIndex)
+      derivedState === STATE.SUCCESS && activeItem
+        ? getResultOptionId(activeItem)
         : undefined;
     const input = inputRef.current;
     if (id) input?.setAttribute("aria-activedescendant", id);
@@ -422,10 +421,10 @@ export function HeaderSearchSiteResults({
         content={item}
         locale={locale}
         searchValue={searchValue}
-        optionId={getResultOptionId(index)}
+        optionId={getResultOptionId(item)}
         isSelected={index === activeItemIndex}
         onHover={(state) => {
-          if (state) setSelectedItemIndex(index);
+          if (state) selectItemAt(index);
         }}
         onClose={() => {
           rememberCurrentSearch();
