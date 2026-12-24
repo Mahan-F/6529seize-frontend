@@ -1,7 +1,7 @@
 import { useBrowserLocale } from "@/hooks/useBrowserLocale";
 import { t } from "@/i18n/messages";
 import "@/i18n/namespaces/date-controls";
-import { useId, useMemo, type ChangeEvent } from "react";
+import { useId, useMemo, useState, type ChangeEvent } from "react";
 
 interface TimePickerProps {
   readonly hours: number;
@@ -42,6 +42,12 @@ export default function TimePicker({
   const hoursInputId = `${baseId}-hours`;
   const minutesInputId = `${baseId}-minutes`;
   const minTimeDescriptionId = minTime ? `${baseId}-min-time` : undefined;
+  // The text being typed, which can be empty or out of range on the way to a
+  // valid time. The field shows the chosen time again when it loses focus.
+  const [draft, setDraft] = useState<{
+    readonly field: "hours" | "minutes";
+    readonly text: string;
+  } | null>(null);
   const { hourFormat, timeFormat } = useMemo(() => {
     const options = {
       timeZone: "UTC",
@@ -72,6 +78,7 @@ export default function TimePicker({
     if (disabled) return;
     const newHours = hours >= 12 ? hours - 12 : hours + 12;
     if (isTimeDisabled(newHours, minutes)) return;
+    setDraft(null);
     onTimeChange(newHours, minutes);
   };
 
@@ -93,8 +100,9 @@ export default function TimePicker({
 
   const onHoursChange = (e: ChangeEvent<HTMLInputElement>) => {
     if (disabled) return;
+    setDraft({ field: "hours", text: e.target.value });
     const val = parseInt(e.target.value, 10);
-    if (isNaN(val)) return;
+    if (isNaN(val) || val < 1 || val > 12) return;
     const newHours = isPm ? (val === 12 ? 12 : val + 12) : val === 12 ? 0 : val;
 
     if (!isTimeDisabled(newHours, minutes)) {
@@ -104,8 +112,9 @@ export default function TimePicker({
 
   const onMinutesChange = (e: ChangeEvent<HTMLInputElement>) => {
     if (disabled) return;
+    setDraft({ field: "minutes", text: e.target.value });
     const val = parseInt(e.target.value, 10);
-    if (isNaN(val)) return;
+    if (isNaN(val) || val < 0 || val > 59) return;
 
     if (!isTimeDisabled(hours, val)) {
       onTimeChange(hours, val);
@@ -131,8 +140,9 @@ export default function TimePicker({
                 type="number"
                 min="1"
                 max="12"
-                value={displayHours}
+                value={draft?.field === "hours" ? draft.text : displayHours}
                 onChange={onHoursChange}
+                onBlur={() => setDraft(null)}
                 disabled={disabled}
                 id={hoursInputId}
                 aria-describedby={minTimeDescriptionId}
@@ -153,8 +163,9 @@ export default function TimePicker({
                 type="number"
                 min="0"
                 max="59"
-                value={minutes}
+                value={draft?.field === "minutes" ? draft.text : minutes}
                 onChange={onMinutesChange}
+                onBlur={() => setDraft(null)}
                 disabled={disabled}
                 id={minutesInputId}
                 aria-describedby={minTimeDescriptionId}
@@ -217,9 +228,11 @@ export default function TimePicker({
                 key={option.hours}
                 type="button"
                 aria-pressed={isSelected}
-                onClick={() =>
-                  !optionDisabled && onTimeChange(option.hours, option.minutes)
-                }
+                onClick={() => {
+                  if (optionDisabled) return;
+                  setDraft(null);
+                  onTimeChange(option.hours, option.minutes);
+                }}
                 disabled={optionDisabled}
                 className={`tw-rounded-lg tw-border-0 tw-p-1.5 tw-text-xs tw-transition-all tw-duration-200 sm:tw-text-sm ${optionStateClassName}`}
               >
