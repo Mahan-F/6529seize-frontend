@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useReadContracts } from "wagmi";
 
 import {
@@ -14,6 +14,8 @@ import {
   getActiveDelegationsReadParams,
   getConsolidationReadParams,
 } from "./collection-delegation-helpers";
+
+const NO_DELEGATIONS: ContractDelegation[] = [];
 
 export interface ActiveConsolidation {
   wallet: string;
@@ -53,21 +55,10 @@ export function useCollectionDelegationReads(options: {
 }) {
   const { address, isConnected, collection, refetchInterval } = options;
 
-  const [outgoingDelegations, setOutgoingDelegations] = useState<
-    ContractDelegation[]
-  >([]);
   const [outgoingActiveConsolidations, setOutgoingActiveConsolidations] =
     useState<ActiveConsolidation[]>([]);
-  const [outgoingDelegationsLoaded, setOutgoingDelegationsLoaded] =
-    useState(false);
-
-  const [incomingDelegations, setIncomingDelegations] = useState<
-    ContractDelegation[]
-  >([]);
   const [incomingActiveConsolidations, setIncomingActiveConsolidations] =
     useState<ActiveConsolidation[]>([]);
-  const [incomingDelegationsLoaded, setIncomingDelegationsLoaded] =
-    useState(false);
 
   const retrieveOutgoingDelegations = useReadContracts({
     contracts: getActiveDelegationsReadParams(
@@ -82,21 +73,16 @@ export function useCollectionDelegationReads(options: {
     },
   });
 
-  useEffect(() => {
-    if (retrieveOutgoingDelegations.data) {
-      const myDelegations = getDelegationsFromSuccessfulData(
-        retrieveOutgoingDelegations.data
-      );
-      if (!myDelegations) {
-        setOutgoingDelegations([]);
-        setOutgoingDelegationsLoaded(false);
-        return;
-      }
-
-      setOutgoingDelegations(myDelegations);
-      setOutgoingDelegationsLoaded(true);
-    }
-  }, [retrieveOutgoingDelegations.data]);
+  // Derived from `data`, not copied into state: a refetch that returns equal
+  // data keeps the same reference, so an effect would not copy it again.
+  const loadedOutgoingDelegations = useMemo(
+    () =>
+      retrieveOutgoingDelegations.data &&
+      getDelegationsFromSuccessfulData(retrieveOutgoingDelegations.data),
+    [retrieveOutgoingDelegations.data]
+  );
+  const outgoingDelegations = loadedOutgoingDelegations ?? NO_DELEGATIONS;
+  const outgoingDelegationsLoaded = loadedOutgoingDelegations !== undefined;
 
   const retrieveOutgoingConsolidations = useReadContracts({
     contracts: getConsolidationReadParams(
@@ -145,21 +131,14 @@ export function useCollectionDelegationReads(options: {
     },
   });
 
-  useEffect(() => {
-    if (retrieveIncomingDelegations.data) {
-      const myDelegations = getDelegationsFromSuccessfulData(
-        retrieveIncomingDelegations.data
-      );
-      if (!myDelegations) {
-        setIncomingDelegations([]);
-        setIncomingDelegationsLoaded(false);
-        return;
-      }
-
-      setIncomingDelegations(myDelegations);
-      setIncomingDelegationsLoaded(true);
-    }
-  }, [retrieveIncomingDelegations.data]);
+  const loadedIncomingDelegations = useMemo(
+    () =>
+      retrieveIncomingDelegations.data &&
+      getDelegationsFromSuccessfulData(retrieveIncomingDelegations.data),
+    [retrieveIncomingDelegations.data]
+  );
+  const incomingDelegations = loadedIncomingDelegations ?? NO_DELEGATIONS;
+  const incomingDelegationsLoaded = loadedIncomingDelegations !== undefined;
 
   const retrieveIncomingConsolidations = useReadContracts({
     contracts: getConsolidationReadParams(
@@ -196,12 +175,7 @@ export function useCollectionDelegationReads(options: {
   }, [incomingDelegations, retrieveIncomingConsolidations.data]);
 
   function resetDelegationReads() {
-    setOutgoingDelegations([]);
-    setOutgoingDelegationsLoaded(false);
     retrieveOutgoingDelegations.refetch();
-
-    setIncomingDelegations([]);
-    setIncomingDelegationsLoaded(false);
     retrieveIncomingDelegations.refetch();
   }
 
