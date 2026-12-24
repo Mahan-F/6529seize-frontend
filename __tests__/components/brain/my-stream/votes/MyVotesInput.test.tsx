@@ -1,6 +1,14 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { MyVotesInput } from "@/components/brain/my-stream/votes/MyVotesInput";
+import { saveLanguagePreference } from "@/i18n/languagePreference";
 
 function Input({
   failed = false,
@@ -13,7 +21,7 @@ function Input({
   readonly initial?: number;
   readonly busy?: boolean;
   readonly alwaysShowHelper?: boolean;
-  readonly onSave?: () => void;
+  readonly onSave?: (vote: number) => void;
 }) {
   const [value, setValue] = useState(String(initial));
   const [current, setCurrent] = useState(initial);
@@ -41,7 +49,7 @@ function Input({
       onSubmit={() => {
         if (!failed) {
           setCurrent(Number(value));
-          onSave?.();
+          onSave?.(Number(value));
         }
       }}
       onExplain={jest.fn()}
@@ -145,4 +153,45 @@ it("preserves a minus draft, rejects nonintegers and retains visible error help 
   expect(screen.getByRole("button", { name: "Save vote" })).toBeDisabled();
   expect(screen.getByRole("alert")).toHaveTextContent("Please try again.");
   expect(screen.getByText(/^Enter a whole number/)).toBeVisible();
+});
+
+it("accepts and saves digits from a Persian keyboard", async () => {
+  act(() => saveLanguagePreference("fa-IR"));
+  try {
+    const user = userEvent.setup();
+    const save = jest.fn();
+    render(<Input initial={1234} onSave={save} />);
+    const input = screen.getByRole("textbox", { name: "Your vote" });
+    expect(input).toHaveValue("۱٬۲۳۴");
+
+    await user.clear(input);
+    await user.type(input, "۵۰{Enter}");
+    expect(save).toHaveBeenCalledWith(50);
+    await user.tab();
+    expect(input).toHaveValue("۵۰");
+  } finally {
+    act(() => saveLanguagePreference(null));
+  }
+});
+
+it("keeps the caret in place while native digits are typed", async () => {
+  const user = userEvent.setup();
+  render(<Input initial={1234} />);
+  const input = screen.getByRole("textbox", { name: "Your vote" });
+
+  await user.type(input, "۹۸", {
+    initialSelectionStart: 1,
+    initialSelectionEnd: 1,
+  });
+  expect(input).toHaveValue("198234");
+});
+
+it("reads a pasted number with Persian grouping", async () => {
+  const user = userEvent.setup();
+  render(<Input initial={5} />);
+  const input = screen.getByRole("textbox", { name: "Your vote" });
+
+  await user.clear(input);
+  await user.paste("۱٬۲۳۴");
+  expect(input).toHaveValue("1234");
 });

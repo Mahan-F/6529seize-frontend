@@ -142,7 +142,8 @@ On mobile web below 1024px and in the app, cards leave a 16px gap between the th
 - Selecting a row checks its checkbox for reset; it does not change the vote
   until you confirm `Reset votes`.
 - Vote input accepts numeric text, including temporary empty and `-` while you
-  edit.
+  edit. Arabic, Persian, Devanagari, Bengali and Burmese digits work too and
+  appear as 0 to 9 until you leave the field.
 - Competition fields keep out-of-range drafts visible and disable saving until
   corrected. Legacy fields clamp to their limit and show the applicable limit;
   review the adjusted value before submitting it.

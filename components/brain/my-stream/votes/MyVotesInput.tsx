@@ -10,6 +10,7 @@ import {
   type Ref,
 } from "react";
 import { useBrowserLocale } from "@/hooks/useBrowserLocale";
+import { toLatinDigits } from "@/i18n/digits";
 import { formatInteger } from "@/i18n/format";
 import BodyPortalTooltip from "@/components/utils/tooltip/BodyPortalTooltip";
 import Button from "@/components/utils/button/Button";
@@ -248,7 +249,15 @@ export function MyVotesInput({
               onBlur?.();
             }}
             onChange={(event) => {
-              const next = event.target.value.replaceAll(",", "").trim();
+              const input = event.target;
+              const typed = toLatinDigits(input.value);
+              if (typed !== input.value) {
+                // Replacing the text moves the caret to the end. Put it back.
+                const caret = input.selectionStart;
+                input.value = typed;
+                input.setSelectionRange(caret, caret);
+              }
+              const next = typed.replaceAll(/[,\u066c]/g, "").trim();
               if (/^-?\d*$/.test(next)) onChange(next);
             }}
             className="tw-h-11 tw-w-0 tw-min-w-0 tw-flex-1 tw-rounded-lg tw-border-0 tw-bg-transparent tw-py-0 tw-pl-2 tw-pr-1 tw-text-base tw-font-semibold !tw-tabular-nums tw-text-iron-50 tw-outline-none focus:tw-ring-0 disabled:tw-opacity-50 @[40rem]/my-vote:tw-pl-1.5"
