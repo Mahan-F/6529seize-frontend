@@ -182,6 +182,51 @@ describe("getGroupCriteriaSummary", () => {
   });
 
   it.each([
+    ["uk-UA", 21, "Явно включено 21 користувача"],
+    ["uk-UA", 25, "Явно включено 25 користувачів"],
+    ["mk-MK", 21, "21 експлицитно вклучен корисник"],
+    ["en-US", 21, "21 explicitly included users"],
+  ] as const)(
+    "uses the plural rules of %s for %i included users",
+    (locale, count, expected) => {
+      const summary = getGroupCriteriaSummary({
+        locale,
+        group: {
+          tdh: {
+            min: null,
+            max: null,
+            inclusion_strategy: ApiGroupTdhInclusionStrategy.Both,
+          },
+          rep: {
+            min: null,
+            max: null,
+            direction: ApiGroupFilterDirection.Received,
+            user_identity: null,
+            category: null,
+          },
+          cic: {
+            min: null,
+            max: null,
+            direction: ApiGroupFilterDirection.Received,
+            user_identity: null,
+          },
+          level: { min: null, max: null },
+          owns_nfts: [],
+          identity_group_id: "group-1",
+          identity_group_identities_count: count,
+          excluded_identity_group_id: null,
+          excluded_identity_group_identities_count: 0,
+          is_beneficiary_of_grant_id: null,
+          is_beneficiary_of_grant_match_mode: "ANY_TOKEN",
+          is_beneficiary_of_grant: null,
+        } as never,
+      });
+
+      expect(summary.text).toBe(expected);
+    }
+  );
+
+  it.each([
     ["en-US", "Level between 1 and 3"],
     ["en-GB", "Level between 1 and 3"],
     ["fr-FR", "Niveau entre 1 et 3"],
