@@ -29,6 +29,7 @@ import type { Dispatch, SetStateAction } from "react";
 import { useEffect, useMemo, useRef } from "react";
 import type { CreateDropPollDraft } from "../CreateDropPoll";
 import {
+  appendDropParts,
   filterMentionedUsers,
   filterMentionedWaves,
   getMentionedGroupsForParts,
@@ -456,6 +457,53 @@ export const useCreateDropSubmission = ({
     return true;
   };
 
+  /**
+   * A GIF takes the saved parts, files, metadata and poll with it and leaves
+   * the text in the editor. When its reply fails, they come back around that
+   * text, which stays as it is. False when the GIF went alone.
+   */
+  const restoreDraftSentWithGif = (
+    failedDropRequest: CreateDropConfig,
+    submittedDraftState: DraftStateSnapshot
+  ): boolean => {
+    if (!mountedRef.current) {
+      return false;
+    }
+
+    const sentFiles = failedDropRequest.parts.at(-1)?.media ?? [];
+    const hadSavedParts = failedDropRequest.parts.length > 1;
+    if (hadSavedParts) {
+      setDrop((current) =>
+        appendDropParts(current, failedDropRequest, canMentionAll)
+      );
+      setIsStormMode(true);
+    } else if (sentFiles.length > 0) {
+      setFiles((current) => [...sentFiles, ...current]);
+    }
+
+    const hadMetadata = hasMetadataContent(submittedDraftState.metadata);
+    if (hadMetadata) {
+      setMetadata((current) =>
+        hasMetadataContent(current) ? current : submittedDraftState.metadata
+      );
+    }
+
+    // A poll made on the 6529 Network has its own Post again toast.
+    const sentPollDraft = chainPolls ? null : submittedDraftState.pollDraft;
+    if (sentPollDraft !== null) {
+      setPollDraftState(
+        (current) => current ?? { scopeKey: wave.id, value: sentPollDraft }
+      );
+    }
+
+    return (
+      hadSavedParts ||
+      sentFiles.length > 0 ||
+      hadMetadata ||
+      sentPollDraft !== null
+    );
+  };
+
   const getUpdatedDropRequest = async (
     requestBody: ApiCreateDropRequest
   ): Promise<ApiCreateDropRequest | null> => {
@@ -558,6 +606,12 @@ export const useCreateDropSubmission = ({
         isDropMode,
       });
 
+      // The text a GIF leaves in the editor still answers the same message.
+      const keepsReplyTarget =
+        preserveEditor &&
+        Boolean(updatedDropRequest.reply_to) &&
+        (latestDraftStateRef.current.getMarkdown?.trim().length ?? 0) > 0;
+
       const handleReplyTargetUnavailableError = (
         error: unknown,
         report?: DropErrorReport
@@ -571,13 +625,17 @@ export const useCreateDropSubmission = ({
 
         const dropWithoutReply = getDropRequestWithoutReply(dropRequest);
         onReplyTargetUnavailable?.();
-        const wasDraftRestored = restoreFailedDropDraft(
+        const wasFailedDropRestored = restoreFailedDropDraft(
           dropWithoutReply,
           submittedDraftState
         );
-        if (wasDraftRestored) {
+        if (wasFailedDropRestored) {
           report?.draftRestored();
         }
+        const wasDraftRestored =
+          wasFailedDropRestored ||
+          (keepsReplyTarget &&
+            restoreDraftSentWithGif(dropWithoutReply, submittedDraftState));
         setToast({
           type: "error",
           title: t(locale, "waves.chat.replyTargetUnavailableToast.title"),
@@ -622,6 +680,7 @@ export const useCreateDropSubmission = ({
         drop: updatedDropRequest,
         dropId: optimisticDrop?.id ?? null,
         keepsDraftWhenRefused: true,
+        keepsReplyTarget,
         onSuccess: dropModeSubmitCallbacks.onSuccess,
         onError: (error, report) => {
           if (handleReplyTargetUnavailableError(error, report)) {

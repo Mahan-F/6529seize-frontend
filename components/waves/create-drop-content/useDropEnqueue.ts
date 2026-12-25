@@ -12,14 +12,16 @@ import { isChatPollDrop, useChainPollSender } from "./useChainPollSender";
  * 6529.io's send queue. Once it is accepted the composer clears the unread
  * divider and the reply target, marks a chat post sent and closes the
  * keyboard after a drop; for a poll, once the poll is made, so a declined
- * wallet prompt or a refusal leaves the draft as it was. Returns the
- * sender and where a poll on its way stands.
+ * wallet prompt or a refusal leaves the draft as it was. The reply target
+ * stays while the composer holds more text for it. Returns the sender and
+ * where a poll on its way stands.
  */
 export function useDropEnqueue({
   refusePausedDrop,
   sendChainEntry,
   queueDrop,
   onDropAddedToQueue,
+  onReplyAddedToQueue,
   markChatSubmitted,
   unreadDividerContext,
 }: {
@@ -29,6 +31,7 @@ export function useDropEnqueue({
     | null;
   readonly queueDrop: (dropRequest: DropMutationBody) => boolean;
   readonly onDropAddedToQueue: () => void;
+  readonly onReplyAddedToQueue?: (() => void) | undefined;
   readonly markChatSubmitted: () => void;
   readonly unreadDividerContext: ReturnType<typeof useUnreadDividerOptional>;
 }) {
@@ -38,7 +41,12 @@ export function useDropEnqueue({
   const onDropEnqueued = useCallback(
     (dropRequest: DropMutationBody) => {
       unreadDividerContext?.setUnreadDividerSerialNo(null);
-      onDropAddedToQueue();
+      if (dropRequest.drop.reply_to) {
+        onReplyAddedToQueue?.();
+      }
+      if (!dropRequest.keepsReplyTarget) {
+        onDropAddedToQueue();
+      }
       if (dropRequest.drop.drop_type === ApiDropType.Chat) {
         markChatSubmitted();
       } else if (document.activeElement instanceof HTMLElement) {
@@ -46,7 +54,12 @@ export function useDropEnqueue({
         document.activeElement.blur();
       }
     },
-    [markChatSubmitted, onDropAddedToQueue, unreadDividerContext]
+    [
+      markChatSubmitted,
+      onDropAddedToQueue,
+      onReplyAddedToQueue,
+      unreadDividerContext,
+    ]
   );
 
   const enqueueDrop = useCallback(

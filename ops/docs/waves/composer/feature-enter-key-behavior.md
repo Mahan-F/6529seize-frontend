@@ -22,7 +22,9 @@ Send button for submission.
   or when focus leaves the composer row.
 - In ordinary wave chat, selecting a GIF posts it immediately with attached
   files and any saved Storm parts, including their mentions and NFT references.
-  Text you have not sent or saved as a part stays in the editor.
+  Text you have not sent or saved as a part stays in the editor. If that text
+  is a reply or a vote explanation, the reply stays open until you send or
+  cancel it.
 - On mobile and in the app, the GIF picker uses the same bottom-sheet handle and
   swipe-down dismissal as the emoji picker.
 - Poll and Storm are mutually exclusive on narrow composer rows. While a Poll

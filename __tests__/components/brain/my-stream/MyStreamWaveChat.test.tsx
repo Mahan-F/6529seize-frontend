@@ -6,6 +6,10 @@ import { WaveSubmissionExperience } from "@/helpers/waves/wave-submission-experi
 import { EditingDropProvider } from "@/contexts/EditingDropContext";
 import { useUnreadDivider } from "@/contexts/wave/UnreadDividerContext";
 import { WaveChatReadContext } from "@/contexts/wave/WaveChatReadContext";
+import {
+  useReplyThreadExpanded,
+  useWaveReplyThreads,
+} from "@/components/waves/drops/reply-threads/WaveReplyThreadsContext";
 import { WsMessageType, type WsDropDeleteMessage } from "@/helpers/Types";
 import { REPLY_TARGET_UNAVAILABLE_TOAST_ID } from "@/components/waves/create-drop-content/reply-target-unavailable";
 import {
@@ -146,8 +150,18 @@ jest.mock("@/components/waves/drops/wave-drops-all", () => ({
   },
   WaveDropsAllWithoutProvider: function MockWaveDrops(props: any) {
     const { unreadDividerSerialNo } = useUnreadDivider();
+    const isThreadExpanded = useReplyThreadExpanded(
+      useWaveReplyThreads(),
+      "collapsed-root"
+    );
     capturedPropsHolder.current = props;
-    return <div data-testid="drops" data-divider={unreadDividerSerialNo} />;
+    return (
+      <div
+        data-testid="drops"
+        data-divider={unreadDividerSerialNo}
+        data-thread-expanded={isThreadExpanded}
+      />
+    );
   },
 }));
 
@@ -1191,6 +1205,35 @@ describe("MyStreamWaveChat", () => {
     expect(capturedPropsHolder.current.isVotingClosed).toBe(false);
     expect(capturedPropsHolder.current.isVotingControlsLocked).toBe(true);
     expect(capturedCreatorPropsHolder.current.fixedDropMode).toBe("CHAT");
+  });
+
+  it("shows a queued reply in its thread and clears the target separately", () => {
+    renderWithProvider(
+      <MyStreamWaveChat
+        wave={wave}
+        firstUnreadSerialNo={null}
+        viewMode="chat"
+        onDropClick={mockOnDropClick}
+      />
+    );
+    act(() => {
+      capturedPropsHolder.current.onReply({
+        drop: { id: "collapsed-root", serial_no: 5, collapse_replies: true },
+        partId: 1,
+      });
+    });
+
+    act(() => capturedCreatorPropsHolder.current.onReplyAddedToQueue());
+    expect(screen.getByTestId("drops")).toHaveAttribute(
+      "data-thread-expanded",
+      "true"
+    );
+    expect(capturedCreatorPropsHolder.current.activeDrop?.drop.id).toBe(
+      "collapsed-root"
+    );
+
+    act(() => capturedCreatorPropsHolder.current.onDropAddedToQueue());
+    expect(capturedCreatorPropsHolder.current.activeDrop).toBeNull();
   });
 
   it("clears an active reply when the reply target is deleted", async () => {

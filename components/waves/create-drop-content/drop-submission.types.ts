@@ -22,6 +22,11 @@ export interface DropMutationBody {
    * false, so a refusal needn't say the draft is gone.
    */
   readonly keepsDraftWhenRefused?: boolean | undefined;
+  /**
+   * The composer still holds text for the same reply, so queueing this drop
+   * must not clear the reply target or close the composer.
+   */
+  readonly keepsReplyTarget?: boolean | undefined;
 }
 
 export interface SlowModeChatReservation {

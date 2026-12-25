@@ -70,6 +70,7 @@ export default function CreateDrop({
   onCancelReplyQuote,
   onReplyTargetUnavailable,
   onDropAddedToQueue,
+  onReplyAddedToQueue,
   onAllDropsAdded,
   onDropQueueFailed,
   onSavedDropWithoutReadback,
@@ -657,6 +658,7 @@ export default function CreateDrop({
     sendChainEntry,
     queueDrop,
     onDropAddedToQueue,
+    onReplyAddedToQueue,
     markChatSubmitted,
     unreadDividerContext,
   });

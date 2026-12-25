@@ -79,7 +79,6 @@ const BrainContentInput: React.FC<BrainContentInputProps> = ({
             wave={wave}
             activeDrop={activeDrop}
             onCancelReplyQuote={onCancelReplyQuote}
-            onAllDropsAdded={onCancelReplyQuote}
             onDropAddedToQueue={onCancelReplyQuote}
             dropId={null}
             fixedDropMode={DropMode.CHAT}

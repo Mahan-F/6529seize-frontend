@@ -14,7 +14,10 @@ export interface CreateDropProps {
   readonly activeDrop: ActiveDropState | null;
   readonly onCancelReplyQuote: () => void;
   readonly onReplyTargetUnavailable?: (() => void) | undefined;
+  /** The composer is done with its reply: clear the target, or close. */
   readonly onDropAddedToQueue: () => void;
+  /** Runs for every queued reply, also when its composer stays open. */
+  readonly onReplyAddedToQueue?: (() => void) | undefined;
   readonly onAllDropsAdded?: (() => void) | undefined;
   readonly onDropQueueFailed?: (() => void) | undefined;
   readonly onSavedDropWithoutReadback?:

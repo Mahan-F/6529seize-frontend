@@ -9,6 +9,9 @@ import type {
   MentionedWave,
   ReferencedNft,
 } from "@/entities/IDrop";
+import { mergeReferencedNfts } from "@/components/drops/create/lexical/utils/nftReferenceDetection";
+import { mergeMentionedUsers } from "@/components/drops/create/lexical/utils/userMentionDetection";
+import { mergeMentionedWaves } from "@/components/drops/create/lexical/utils/waveMentionDetection";
 import type { AppToastInput } from "@/components/utils/toast/AppToast";
 import type { ApiCreateDropPollRequest } from "@/generated/models/ApiCreateDropPollRequest";
 import type { ApiDropGroupMention } from "@/generated/models/ApiDropGroupMention";
@@ -451,6 +454,36 @@ export const buildGifDrop = ({
     signature: null,
     is_safe_signature: isSafeWallet,
     signer_address: address ?? "",
+  };
+};
+
+/** Adds the parts of a drop that wasn't sent to the parts saved since. */
+export const appendDropParts = (
+  drop: CreateDropConfig | null,
+  unsent: CreateDropConfig,
+  canMentionAll: boolean
+): CreateDropConfig => {
+  if (drop === null) {
+    return unsent;
+  }
+
+  const parts = [...drop.parts, ...unsent.parts];
+  return {
+    ...drop,
+    parts,
+    mentioned_users: mergeMentionedUsers(
+      drop.mentioned_users,
+      unsent.mentioned_users
+    ),
+    mentioned_groups: getMentionedGroupsFromParts(parts, canMentionAll),
+    mentioned_waves: mergeMentionedWaves(
+      drop.mentioned_waves ?? [],
+      unsent.mentioned_waves ?? []
+    ),
+    referenced_nfts: mergeReferencedNfts(
+      drop.referenced_nfts,
+      unsent.referenced_nfts
+    ),
   };
 };
 

@@ -435,7 +435,7 @@ const MyStreamWaveChat: React.FC<MyStreamWaveChatProps> = ({
     setActiveDropForWave(null);
   }, [setActiveDropForWave]);
 
-  const onDropAddedToQueue = useCallback(() => {
+  const onReplyAddedToQueue = useCallback(() => {
     // Show a new reply where it lands: in its parent's thread.
     const replyTarget = activeDropRef.current;
     if (replyTarget?.action === ActiveDropAction.REPLY) {
@@ -446,8 +446,7 @@ const MyStreamWaveChat: React.FC<MyStreamWaveChatProps> = ({
         replyThreadsStore.setExpanded(replyTarget.drop.id, true);
       }
     }
-    setActiveDropForWave(null);
-  }, [collapseReplies, replyThreadsStore, setActiveDropForWave]);
+  }, [collapseReplies, replyThreadsStore]);
 
   useWebSocketMessage<WsDropDeleteMessage["data"]>(
     WsMessageType.DROP_DELETE,
@@ -655,7 +654,8 @@ const MyStreamWaveChat: React.FC<MyStreamWaveChatProps> = ({
                   stableReplyPreviewLayout={stableReplyPreviewLayout}
                   onCancelReplyQuote={onCancelReplyQuote}
                   onReplyTargetUnavailable={onCancelReplyQuote}
-                  onDropAddedToQueue={onDropAddedToQueue}
+                  onDropAddedToQueue={onCancelReplyQuote}
+                  onReplyAddedToQueue={onReplyAddedToQueue}
                   wave={wave}
                   dropId={null}
                   fixedDropMode={fixedDropMode}

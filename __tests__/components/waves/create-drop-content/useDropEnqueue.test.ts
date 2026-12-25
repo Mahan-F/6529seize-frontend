@@ -30,6 +30,7 @@ const render = () => {
     sendChainEntry: null,
     queueDrop: jest.fn((_body: DropMutationBody) => true),
     onDropAddedToQueue: jest.fn(),
+    onReplyAddedToQueue: jest.fn(),
     markChatSubmitted: jest.fn(),
     unreadDividerContext: null,
   };
@@ -116,6 +117,33 @@ describe("useDropEnqueue", () => {
     expect(hook.result.current.enqueueDrop(chat)).toBe(true);
     expect(props.queueDrop).toHaveBeenCalledWith(chat);
     expect(mockPollSend).not.toHaveBeenCalled();
+  });
+
+  it("reports a queued reply but not a new message", () => {
+    const { props, hook } = render();
+
+    hook.result.current.enqueueDrop(body(ApiDropType.Chat));
+    expect(props.onReplyAddedToQueue).not.toHaveBeenCalled();
+
+    hook.result.current.enqueueDrop(
+      body(ApiDropType.Chat, { reply_to: { drop_id: "question" } })
+    );
+    expect(props.onReplyAddedToQueue).toHaveBeenCalledTimes(1);
+    expect(props.onDropAddedToQueue).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps the reply target while the composer holds text for it", () => {
+    const { props, hook } = render();
+
+    const gif = {
+      ...body(ApiDropType.Chat, { reply_to: { drop_id: "question" } }),
+      keepsReplyTarget: true,
+    };
+    expect(hook.result.current.enqueueDrop(gif)).toBe(true);
+    expect(props.queueDrop).toHaveBeenCalledWith(gif);
+    expect(props.onReplyAddedToQueue).toHaveBeenCalledTimes(1);
+    expect(props.markChatSubmitted).toHaveBeenCalledTimes(1);
+    expect(props.onDropAddedToQueue).not.toHaveBeenCalled();
   });
 
   it("sends nothing the move refuses", () => {
