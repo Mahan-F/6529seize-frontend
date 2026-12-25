@@ -44,7 +44,8 @@ local timezone. Viewing the schedule does not require connecting a wallet.
    - Heading changes by state: `Next Mint`, `Upcoming Mint`, `Mint Live`, or
      `Past Mint`.
    - Card shows mint number, datetime, full SZN/Year/Epoch/Period/Era/Eon
-     labels, and a live countdown.
+     labels, and a live countdown. A past mint shows how long ago it was, such as
+     `3 days ago`.
 4. Use top controls to jump:
    - `Next Mint` button.
    - `Meme #` input and `Show mint schedule` action (or submit with Enter).

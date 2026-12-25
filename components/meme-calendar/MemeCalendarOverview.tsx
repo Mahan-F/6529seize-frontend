@@ -9,7 +9,7 @@ import useCapacitor from "@/hooks/useCapacitor";
 import { useNftPurchasingVisibility } from "@/hooks/useNftPurchasingVisibility";
 import { useVisibleInterval } from "@/hooks/usePageVisibility";
 import type { PublishedMemesStatus } from "@/hooks/usePublishedMemes";
-import { formatInteger } from "@/i18n/format";
+import { formatInteger, formatRelativeTime } from "@/i18n/format";
 import { DEFAULT_LOCALE, type SupportedLocale } from "@/i18n/locales";
 import { t } from "@/i18n/messages";
 import Link from "next/link";
@@ -369,30 +369,16 @@ function MemeCalendarOverviewNextMintContent({
   }
 
   let countdownTitle = t(locale, "memeCalendar.overview.countdown.mintingIn");
-  let countdownSuffix: string | null = null;
-  let countdownParts: ReturnType<typeof msToParts>;
+  let countdownText: string;
   if (isUpcoming) {
-    countdownParts = msToParts(startMs - nowMs);
+    countdownText = formatDurationParts(msToParts(startMs - nowMs), locale);
   } else if (isPast) {
     countdownTitle = t(locale, "memeCalendar.overview.countdown.minted");
-    countdownSuffix = t(locale, "memeCalendar.overview.countdown.ago");
-    countdownParts = msToParts(nowMs - startMs);
+    countdownText = formatElapsed(msToParts(nowMs - startMs), locale);
   } else {
     countdownTitle = t(locale, "memeCalendar.overview.countdown.mintEndsIn");
-    countdownParts = msToParts(endMs - nowMs);
+    countdownText = formatDurationParts(msToParts(endMs - nowMs), locale);
   }
-
-  const countdownText = formatDurationParts(countdownParts, locale);
-  const finalCountdown = countdownSuffix ? (
-    <>
-      {countdownText}{" "}
-      <span className="tw-text-sm tw-font-normal tw-leading-5">
-        {countdownSuffix}
-      </span>
-    </>
-  ) : (
-    countdownText
-  );
   const handleScreenshot = useCallback(async () => {
     try {
       setIsCapturing(true);
@@ -473,7 +459,7 @@ function MemeCalendarOverviewNextMintContent({
                 {countdownTitle}
               </div>
               <div className="tw-mt-1 tw-break-words tw-text-xl tw-font-semibold tw-leading-7 tw-tracking-tight tw-text-iron-100 sm:tw-whitespace-nowrap sm:tw-text-2xl sm:tw-leading-8">
-                {finalCountdown}
+                {countdownText}
               </div>
             </div>
           </div>
@@ -715,6 +701,20 @@ function msToParts(ms: number) {
 }
 
 type DurationParts = ReturnType<typeof msToParts>;
+
+/**
+ * "3 days ago" in the reader's language. The word for "ago" comes before the
+ * time in some languages and after it in others, so `Intl` builds the phrase.
+ */
+function formatElapsed(parts: DurationParts, locale: SupportedLocale): string {
+  const ago = (value: number, unit: Intl.RelativeTimeFormatUnit) =>
+    formatRelativeTime(locale, -value, unit, { numeric: "always" });
+
+  if (parts.d > 0) return ago(parts.d, "day");
+  if (parts.h > 0) return ago(parts.h, "hour");
+  if (parts.m > 0) return ago(parts.m, "minute");
+  return ago(parts.s, "second");
+}
 
 function formatDurationParts(
   parts: DurationParts,
