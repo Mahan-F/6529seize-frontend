@@ -34,6 +34,7 @@ import {
   filterMentionedWaves,
   getMentionedGroupsForParts,
   hasMetadataContent,
+  selectNewComposerFiles,
 } from "./content-helpers";
 import { generateParts, toApiCreateDropParts } from "./part-builders";
 import { signEntryRequest } from "./signEntryRequest";
@@ -460,7 +461,8 @@ export const useCreateDropSubmission = ({
   /**
    * A GIF takes the saved parts, files, metadata and poll with it and leaves
    * the text in the editor. When its reply fails, they come back around that
-   * text, which stays as it is. False when the GIF went alone.
+   * text, which stays as it is. A file attached again since then is listed
+   * once. False when nothing came back.
    */
   const restoreDraftSentWithGif = (
     failedDropRequest: CreateDropConfig,
@@ -470,15 +472,31 @@ export const useCreateDropSubmission = ({
       return false;
     }
 
-    const sentFiles = failedDropRequest.parts.at(-1)?.media ?? [];
+    const { drop: currentDrop, files: currentFiles } =
+      latestDraftStateRef.current;
+    const sentFiles = failedDropRequest.parts.flatMap((part) => part.media);
     const hadSavedParts = failedDropRequest.parts.length > 1;
+    const returnedFiles = hadSavedParts
+      ? []
+      : selectNewComposerFiles(
+          sentFiles,
+          [
+            ...(currentDrop?.parts.flatMap((part) => part.media) ?? []),
+            ...currentFiles,
+          ],
+          setToast,
+          locale
+        );
     if (hadSavedParts) {
       setDrop((current) =>
         appendDropParts(current, failedDropRequest, canMentionAll)
       );
       setIsStormMode(true);
-    } else if (sentFiles.length > 0) {
-      setFiles((current) => [...sentFiles, ...current]);
+      setFiles(
+        selectNewComposerFiles(currentFiles, sentFiles, setToast, locale)
+      );
+    } else if (returnedFiles.length > 0) {
+      setFiles((current) => [...returnedFiles, ...current]);
     }
 
     const hadMetadata = hasMetadataContent(submittedDraftState.metadata);
@@ -488,8 +506,7 @@ export const useCreateDropSubmission = ({
       );
     }
 
-    // A poll made on the 6529 Network has its own Post again toast.
-    const sentPollDraft = chainPolls ? null : submittedDraftState.pollDraft;
+    const sentPollDraft = submittedDraftState.pollDraft;
     if (sentPollDraft !== null) {
       setPollDraftState(
         (current) => current ?? { scopeKey: wave.id, value: sentPollDraft }
@@ -498,7 +515,7 @@ export const useCreateDropSubmission = ({
 
     return (
       hadSavedParts ||
-      sentFiles.length > 0 ||
+      returnedFiles.length > 0 ||
       hadMetadata ||
       sentPollDraft !== null
     );
@@ -589,16 +606,17 @@ export const useCreateDropSubmission = ({
         return;
       }
 
+      const isChainPollMessage =
+        chainPolls && isChatPollDrop(updatedDropRequest);
       const optimisticActiveDrop = updatedDropRequest.reply_to
         ? activeDrop
         : null;
       const optimisticDrop = getOptimisticDropForSubmission({
         // A poll made on the 6529 Network shows on its message once 6529.io
         // links it, not before: the message posts without one.
-        updatedDropRequest:
-          chainPolls && isChatPollDrop(updatedDropRequest)
-            ? withoutPoll(updatedDropRequest)
-            : updatedDropRequest,
+        updatedDropRequest: isChainPollMessage
+          ? withoutPoll(updatedDropRequest)
+          : updatedDropRequest,
         generatedParts,
         connectedProfile,
         wave,
@@ -632,9 +650,12 @@ export const useCreateDropSubmission = ({
         if (wasFailedDropRestored) {
           report?.draftRestored();
         }
+        // The Post again toast of a poll made on the 6529 Network sends the
+        // whole message, so nothing of it comes back next to that toast.
         const wasDraftRestored =
           wasFailedDropRestored ||
           (keepsReplyTarget &&
+            !isChainPollMessage &&
             restoreDraftSentWithGif(dropWithoutReply, submittedDraftState));
         setToast({
           type: "error",

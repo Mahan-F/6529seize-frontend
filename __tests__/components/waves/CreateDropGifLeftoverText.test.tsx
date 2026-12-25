@@ -16,12 +16,16 @@ import {
   type ActiveDropState,
 } from "@/types/dropInteractionTypes";
 import { commonApiPost } from "@/services/api/common-api";
+import { writeChainPollCreate } from "@/lib/chain-waves/pollWriters";
+import { resetChainPollsForTests } from "@/components/waves/create-drop-content/useChainPollSender";
+import { WagmiContext } from "wagmi";
 
 // Real: MyStreamWaveMyVotes, CompetitionMyVotes, BrainContentInput, CreateDrop
 // (queue, reply target), CreateDropContent, its draft state and its submission
-// code. Stubbed: the rich-text editor (a textarea that keeps its text until it
-// is cleared or unmounted), the GIF picker, the poll form, eligibility checks,
-// sign-in, uploads and the network.
+// code, with the sender of polls on the 6529 Network. Stubbed: the rich-text
+// editor (a textarea that keeps its text until it is cleared or unmounted), the
+// GIF picker, the poll form, eligibility checks, sign-in, uploads, the wallet
+// that makes a poll and the network.
 const GIF = "https://media.tenor.com/test.gif";
 
 jest.mock("next/dynamic", () => () => () => null);
@@ -61,7 +65,10 @@ jest.mock("@/components/waves/CreateDropActions", () => (p: any) => (
       type="button"
       onClick={() =>
         p.handleFileChange([
-          new File(["%PDF-"], "notes.pdf", { type: "application/pdf" }),
+          new File(["%PDF-"], "notes.pdf", {
+            type: "application/pdf",
+            lastModified: 1,
+          }),
         ])
       }
     >
@@ -219,10 +226,11 @@ jest.mock("@/components/auth/SeizeConnectContext", () => ({
     connectionState: "connected",
   }),
 }));
+let mockChainPolls = false;
 jest.mock("@/hooks/useWavesMovePhase", () => ({
   useWavesWritesPaused: () => false,
   useWaveMovedToChain: () => false,
-  useChainPollsActive: () => false,
+  useChainPollsActive: () => mockChainPolls,
   useChainWavesActive: () => false,
 }));
 jest.mock("@/hooks/device-signing/useDeviceSigningPrewarm", () => ({
@@ -231,10 +239,27 @@ jest.mock("@/hooks/device-signing/useDeviceSigningPrewarm", () => ({
 jest.mock("@/components/waves/create-drop-content/useChainEntrySender", () => ({
   useChainEntrySender: () => ({ stage: null, send: null }),
 }));
-jest.mock("@/components/waves/create-drop-content/useChainPollSender", () => ({
-  isChatPollDrop: () => false,
-  useChainPollDraftRefusal: () => () => null,
-  useChainPollSender: () => ({ stage: null, send: null }),
+jest.mock("@/components/waves-move/WavesMoveScope", () => ({
+  ...jest.requireActual("@/components/waves-move/WavesMoveScope"),
+  useWavesMoveWriteCheck: () => "known",
+}));
+jest.mock("@/components/chain-identity/useChainSigner", () => ({
+  useChainSigner: () => () => "0xviewer",
+}));
+jest.mock("@/hooks/desktop/useIsDesktopBrowserWallet", () => ({
+  useIsDesktopBrowserWallet: () => false,
+}));
+jest.mock("wagmi/actions", () => ({
+  ...jest.requireActual("wagmi/actions"),
+  getAccount: () => ({ address: "0xviewer" }),
+}));
+jest.mock("@/lib/chain-waves/pollWriters", () => ({
+  ...jest.requireActual("@/lib/chain-waves/pollWriters"),
+  writeChainPollCreate: jest.fn(),
+}));
+jest.mock("@/lib/chain-waves/optimistic", () => ({
+  ...jest.requireActual("@/lib/chain-waves/optimistic"),
+  scheduleIndexRefresh: jest.fn(),
 }));
 jest.mock("@/hooks/competitions/useCompetitionEntrySubmit", () => ({
   useCompetitionEntrySubmit: () => jest.fn(),
@@ -478,6 +503,17 @@ const holdPostForMissingTarget = () => {
     await waitFor(() => expect(setToast).toHaveBeenCalled());
   };
 };
+/** A wave whose composer offers polls. */
+const adminWave = {
+  ...mockWave,
+  wave: { ...mockWave.wave, authenticated_user_eligible_for_admin: true },
+};
+const attachNotes = async () => {
+  await userEvent.click(screen.getByText("attach notes"));
+  await waitFor(() =>
+    expect(screen.getByTestId("files")).toHaveTextContent("notes.pdf")
+  );
+};
 const savedParts = () =>
   screen.queryAllByRole("listitem").map((part) => part.textContent);
 const toastText = () => setToast.mock.calls.at(-1)?.[0].description;
@@ -491,6 +527,8 @@ describe("text left in the editor after a GIF is posted (#5673)", () => {
     };
   });
   beforeEach(() => {
+    mockChainPolls = false;
+    resetChainPollsForTests();
     setToast.mockClear();
     post.mockReset();
     post.mockResolvedValue({ id: "server-drop", wave: { id: "wave-1" } });
@@ -635,18 +673,11 @@ describe("text left in the editor after a GIF is posted (#5673)", () => {
 
   it("gives back a file and a poll that went with the GIF", async () => {
     const refuseReply = holdPostForMissingTarget();
-    const adminWave = {
-      ...mockWave,
-      wave: { ...mockWave.wave, authenticated_user_eligible_for_admin: true },
-    };
     render(providers(<WaveChat replyTo={reply} wave={adminWave} />));
     await userEvent.type(editor()!, "which one?");
     await userEvent.click(screen.getByText("add poll"));
     await userEvent.click(screen.getByText("fill poll"));
-    await userEvent.click(screen.getByText("attach notes"));
-    await waitFor(() =>
-      expect(screen.getByTestId("files")).toHaveTextContent("notes.pdf")
-    );
+    await attachNotes();
     await userEvent.click(screen.getByText("pick gif"));
     await waitFor(() => expect(sent()).toHaveLength(1));
     await waitFor(() =>
@@ -659,6 +690,91 @@ describe("text left in the editor after a GIF is posted (#5673)", () => {
     expect(screen.getByTestId("files")).toHaveTextContent("notes.pdf");
     expect(screen.getByTestId("poll")).toHaveTextContent("Red, Blue");
     expect(toastText()).toContain("Your draft was restored");
+  });
+
+  it("leaves a message with a poll on the 6529 Network to its Post again", async () => {
+    mockChainPolls = true;
+    (writeChainPollCreate as jest.Mock).mockResolvedValue({
+      pollId: "0xpoll",
+      txId: "0xtx",
+      documentCid: "0xdocument",
+    });
+    const refuseReply = holdPostForMissingTarget();
+    render(
+      providers(
+        <WagmiContext.Provider value={{ chains: [] } as any}>
+          <WaveChat replyTo={reply} wave={adminWave} />
+        </WagmiContext.Provider>
+      )
+    );
+    await userEvent.type(editor()!, "my answer");
+    await userEvent.click(screen.getByText("add poll"));
+    await userEvent.click(screen.getByText("fill poll"));
+    await attachNotes();
+    await userEvent.click(screen.getByText("pick gif"));
+    await waitFor(() => expect(sent()).toHaveLength(1));
+    await waitFor(() =>
+      expect(screen.queryByTestId("poll")).not.toBeInTheDocument()
+    );
+    setToast.mockClear();
+    await refuseReply();
+
+    // The file goes with Post again, so it must not wait in the composer too.
+    expect(editor()).toHaveValue("my answer");
+    expect(screen.getByTestId("files")).toBeEmptyDOMElement();
+    expect(screen.queryByTestId("poll")).not.toBeInTheDocument();
+    const toasts = setToast.mock.calls.map(([toast]) => toast);
+    expect(toasts[0].description).toContain("Your current draft was kept");
+    const postAgain = toasts.filter(
+      (toast) => toast.action?.label === "Post again"
+    );
+    expect(postAgain).toHaveLength(1);
+
+    await act(async () => postAgain[0].action.onClick());
+    await waitFor(() => expect(sent()).toHaveLength(2));
+    await userEvent.click(screen.getByText("send"));
+    await waitFor(() => expect(sent()).toHaveLength(3));
+    const attached = sent().map((drop: any) =>
+      drop.parts.flatMap((part: any) => part.attachments ?? [])
+    );
+    expect(attached.map((files: any[]) => files.length)).toEqual([1, 1, 0]);
+    expect(sent()[2].parts.map((p: any) => p.content)).toEqual(["my answer"]);
+    expect(writeChainPollCreate).toHaveBeenCalledTimes(1);
+  });
+
+  it("lists a file once when it was attached again before the refusal", async () => {
+    const refuseReply = holdPostForMissingTarget();
+    render(providers(<WaveChat replyTo={reply} />));
+    await userEvent.type(editor()!, "my answer");
+    await attachNotes();
+    await userEvent.click(screen.getByText("pick gif"));
+    await waitFor(() => expect(sent()).toHaveLength(1));
+    await waitFor(() =>
+      expect(screen.getByTestId("files")).toBeEmptyDOMElement()
+    );
+    await attachNotes();
+    await refuseReply();
+    expect(screen.getByTestId("files").textContent).toBe("notes.pdf");
+    expect(toastText()).toContain("Your current draft was kept");
+  });
+
+  it("lists a file of a saved storm part once when it was attached again", async () => {
+    const refuseReply = holdPostForMissingTarget();
+    render(providers(<WaveChat replyTo={reply} />));
+    await userEvent.type(editor()!, "part one");
+    await attachNotes();
+    await userEvent.click(screen.getByText("break into storm"));
+    await waitFor(() => expect(savedParts()).toEqual(["part one"]));
+    await userEvent.type(editor()!, "part two");
+    await userEvent.click(screen.getByText("pick gif"));
+    await waitFor(() => expect(sent()).toHaveLength(1));
+    await waitFor(() =>
+      expect(screen.queryByTestId("saved-parts")).not.toBeInTheDocument()
+    );
+    await attachNotes();
+    await refuseReply();
+    expect(savedParts()).toEqual(["part one", GIF]);
+    expect(screen.getByTestId("files")).toBeEmptyDOMElement();
   });
 
   it("says the draft was kept when only the GIF was refused", async () => {
