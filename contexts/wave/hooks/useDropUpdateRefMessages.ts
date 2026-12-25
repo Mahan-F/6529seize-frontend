@@ -19,6 +19,8 @@ interface CompactRefSyncState {
   readonly updateType: WsDropUpdateRefData["update_type"];
   // Only unread consumers opt into excluding updates to older drops.
   createdSince: number | undefined;
+  // Runs once when no attempt could load the drop.
+  onUnresolved: (() => void) | undefined;
   isRunning: boolean;
   needsRerun: boolean;
 }
@@ -44,6 +46,14 @@ const getProcessType = (
       return ProcessIncomingDropType.DROP_INSERT;
   }
 };
+
+const getEarliestCutoff = (
+  first: number | undefined,
+  second: number | undefined
+): number | undefined =>
+  first === undefined || second === undefined
+    ? undefined
+    : Math.min(first, second);
 
 // The canonical refetch always returns the latest drop. Serial number is
 // therefore observability metadata, not part of the coalescing identity.
@@ -177,18 +187,23 @@ export const useDropUpdateRefMessages = ({
   processIncomingDrop,
 }: {
   readonly processIncomingDrop: ProcessIncomingDropFn;
-}): ((messageData: unknown, createdSince?: number) => void) => {
+}): ((
+  messageData: unknown,
+  createdSince?: number,
+  onUnresolved?: () => void
+) => void) => {
   const statesRef = useRef<Record<string, CompactRefSyncState>>({});
   const { isActive, waitBeforeRetry } = useRetryWaiters();
 
   const runSync = useCallback(
     async (stateKey: string, state: CompactRefSyncState): Promise<void> => {
       while (isActive()) {
+        // Later frames for this drop have their own cutoff on the next run.
+        const run = { ...state };
         const result = await resolveWithRetries({
           isActive,
           processIncomingDrop,
-          // Later frames for this drop have their own cutoff on the next run.
-          state: { ...state },
+          state: run,
           stateKey,
           waitBeforeRetry,
         });
@@ -198,10 +213,19 @@ export const useDropUpdateRefMessages = ({
             `Failed to resolve compact drop ${state.dropId} after retries:`,
             result.error
           );
+          if (isActive()) run.onUnresolved?.();
           return;
         }
         if (!state.needsRerun) return;
         state.needsRerun = false;
+        if (result.status === "failed") {
+          // The next run also answers for the frame this one left unresolved.
+          state.createdSince = getEarliestCutoff(
+            run.createdSince,
+            state.createdSince
+          );
+          state.onUnresolved = run.onUnresolved ?? state.onUnresolved;
+        }
       }
     },
     [isActive, processIncomingDrop, waitBeforeRetry]
@@ -239,7 +263,11 @@ export const useDropUpdateRefMessages = ({
   );
 
   return useCallback(
-    (messageData: unknown, createdSince?: number) => {
+    (
+      messageData: unknown,
+      createdSince?: number,
+      onUnresolved?: () => void
+    ) => {
       if (!isWsDropUpdateRefData(messageData)) return;
       const stateKey = getStateKey(messageData);
       const state =
@@ -249,11 +277,13 @@ export const useDropUpdateRefMessages = ({
           updateType: messageData.update_type,
           waveId: messageData.wave_id,
           createdSince,
+          onUnresolved,
           isRunning: false,
           needsRerun: false,
         });
       if (state.isRunning) {
         state.createdSince = createdSince;
+        state.onUnresolved = onUnresolved;
         state.needsRerun = true;
       } else {
         startSync(stateKey, state);

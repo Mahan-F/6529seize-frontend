@@ -73,6 +73,8 @@ the line stays hidden.
   is visible again.
 - Boosting or editing an older message does not add an unread message or move
   the first unread marker when the update includes the server request time.
+- A long message can arrive without its content, which the app then loads. If
+  that fails five times, the message still counts as unread, once.
 - Poll-response websocket updates refresh poll data but do not update row
   unread/new-drop badges.
 - Returning to a visible tab resets the active row's live new-drop counter and

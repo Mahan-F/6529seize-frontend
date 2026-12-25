@@ -1,7 +1,7 @@
 "use client";
 
 import { useAuth } from "@/components/auth/Auth";
-import type { WsDropUpdateMessage } from "@/helpers/Types";
+import type { WsDropUpdateMessage, WsDropUpdateRefData } from "@/helpers/Types";
 import {
   WS_DROP_UPDATE_REASON_POLL_RESPONSE,
   WS_DROP_UPDATE_REASON_REPLY_COLLAPSE,
@@ -30,6 +30,12 @@ export interface MinimalWaveNewDropsCount {
 }
 
 type FrameMetadata = Parameters<FrameMetadataCallback>[1];
+
+/** The drop with the highest serial number received in a wave. */
+interface NewestDrop {
+  readonly serialNo: number;
+  readonly createdAt: number;
+}
 
 interface UseNewDropCounterOptions {
   readonly enabled?: boolean | undefined;
@@ -283,9 +289,27 @@ function useNewDropCounter(
     }
   }, [activeWaveId, enabled, resetWaveNewDropsCount]);
 
+  // Compact frames omit created_at. When the drop can't be loaded, the newest
+  // drop of its wave can still show that a frame repeats an older one.
+  const newestDrops = useRef(new Map<string, NewestDrop>());
+  const noteDrop = useCallback(
+    (waveId: string, serialNo: number, createdAt: number) => {
+      const newest = newestDrops.current.get(waveId);
+      if (newest === undefined || serialNo > newest.serialNo) {
+        newestDrops.current.set(waveId, { serialNo, createdAt });
+      }
+    },
+    []
+  );
+
+  // New drops received as compact frames, and whether each is counted yet:
+  // its details, or another frame, can arrive after it was counted.
+  const compactDrops = useRef(new Map<string, boolean>());
+
   const recordDropActivity = useCallback(
     (
       activity: {
+        readonly dropId: string;
         readonly waveId: string;
         readonly createdAt: number;
         readonly serialNo: number;
@@ -293,7 +317,10 @@ function useNewDropCounter(
       },
       muted = false
     ): boolean => {
-      const { waveId, createdAt, serialNo, isOwnDrop } = activity;
+      const { dropId, waveId, createdAt, serialNo, isOwnDrop } = activity;
+      const isCounted = compactDrops.current.get(dropId);
+      if (isCounted) return false;
+      if (isCounted === false) compactDrops.current.set(dropId, true);
       const isVisibleActiveWave =
         waveId === activeWaveId && document.visibilityState === "visible";
       if (muted || isOwnDrop || isVisibleActiveWave) {
@@ -324,6 +351,7 @@ function useNewDropCounter(
     (message: ApiDrop, muted = false) =>
       recordDropActivity(
         {
+          dropId: message.id,
           waveId: message.wave.id,
           createdAt: message.created_at,
           serialNo: message.serial_no,
@@ -370,13 +398,35 @@ function useNewDropCounter(
     [enabled, waves, handleUnknownDrop, recordFullDrop]
   );
 
+  /** Counts a drop from its compact frame, without loading it. */
+  const recordCompactDrop = useCallback(
+    (message: WsDropUpdateRefData, createdAt: number) => {
+      const wave = waves.find((candidate) => candidate.id === message.wave_id);
+      // Only the drop itself says whether collapsed replies hide it.
+      if (!enabled || !wave || wave.repliesCollapsed) return;
+      recordDropActivity(
+        {
+          dropId: message.drop_id,
+          waveId: message.wave_id,
+          createdAt,
+          serialNo: message.serial_no,
+          isOwnDrop: connectedProfile?.id === message.author_id,
+        },
+        wave.muted
+      );
+    },
+    [connectedProfile?.id, enabled, recordDropActivity, waves]
+  );
+
   const currentProfileId = useRef(connectedProfile?.id);
   const currentDropHandler = useRef(handleDropUpdate);
-  // Commit the viewer and handler together before async resolutions can run.
+  const currentCompactHandler = useRef(recordCompactDrop);
+  // Commit the viewer and handlers together before async resolutions can run.
   useLayoutEffect(() => {
     currentProfileId.current = connectedProfile?.id;
     currentDropHandler.current = handleDropUpdate;
-  }, [connectedProfile?.id, handleDropUpdate]);
+    currentCompactHandler.current = recordCompactDrop;
+  }, [connectedProfile?.id, handleDropUpdate, recordCompactDrop]);
   const resolveDropUpdateRef = useDropUpdateRefMessages({
     processIncomingDrop: useCallback(
       (drop: ApiDrop) => {
@@ -392,6 +442,7 @@ function useNewDropCounter(
   useWebSocketMessage<WsDropUpdateMessage["data"]>(
     WsMessageType.DROP_UPDATE,
     (message, metadata?: FrameMetadata) => {
+      noteDrop(message.wave.id, message.serial_no, message.created_at);
       // Boosts and edits can replay a drop that predates this request.
       const serverReceivedAt = metadata?.serverReceivedAt;
       if (
@@ -419,34 +470,51 @@ function useNewDropCounter(
           return;
         }
 
-        const { serial_no: serialNo, wave_id: waveId } = message;
+        const {
+          drop_id: dropId,
+          serial_no: serialNo,
+          wave_id: waveId,
+        } = message;
         const wave = waves.find((candidate) => candidate.id === waveId);
-        // Compact frames omit created_at. Only the canonical drop can tell
-        // whether it predates a timestamped request.
+        // Only the canonical drop can tell whether it predates a timestamped
+        // request.
         const serverReceivedAt = metadata?.serverReceivedAt;
-        if (!wave || wave.repliesCollapsed || serverReceivedAt !== undefined) {
-          if (!otherListWaveIds.has(waveId)) {
-            resolveDropUpdateRef(message, serverReceivedAt);
+        const newest = newestDrops.current.get(waveId);
+        noteDrop(waveId, serialNo, serverReceivedAt ?? Date.now());
+        if (serverReceivedAt === undefined) {
+          if (wave && !wave.repliesCollapsed) {
+            recordCompactDrop(message, Date.now());
+          } else if (!otherListWaveIds.has(waveId)) {
+            resolveDropUpdateRef(message);
           }
           return;
         }
-        recordDropActivity(
-          {
-            waveId,
-            createdAt: Date.now(),
-            serialNo,
-            isOwnDrop: connectedProfile?.id === message.author_id,
-          },
-          wave.muted
-        );
+        if (otherListWaveIds.has(waveId)) return;
+        const isOlderDrop =
+          newest !== undefined &&
+          serialNo <= newest.serialNo &&
+          newest.createdAt < serverReceivedAt;
+        if (isOlderDrop) {
+          resolveDropUpdateRef(message, serverReceivedAt);
+          return;
+        }
+        if (!compactDrops.current.has(dropId)) {
+          compactDrops.current.set(dropId, false);
+        }
+        resolveDropUpdateRef(message, serverReceivedAt, () => {
+          if (currentProfileId.current !== connectedProfile?.id) return;
+          // The drop was created just after the server received its request.
+          currentCompactHandler.current(message, serverReceivedAt);
+        });
       },
       [
         connectedProfile?.id,
         enabled,
+        noteDrop,
         otherListWaveIds,
         waves,
         resolveDropUpdateRef,
-        recordDropActivity,
+        recordCompactDrop,
       ]
     ),
     { withMetadata: true }
