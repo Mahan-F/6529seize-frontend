@@ -2,6 +2,8 @@ import MyStreamWaveMyVote from "@/components/brain/my-stream/votes/MyStreamWaveM
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ImageScale } from "@/helpers/image.helpers";
+import { formatInteger } from "@/i18n/format";
+import { t } from "@/i18n/messages";
 import {
   CDN_AVATAR_URL,
   getRequestedImageSrc,
@@ -10,6 +12,11 @@ import {
 
 const mockMediaDisplay = jest.fn();
 const mockIsCurationWave = jest.fn(() => false);
+const mockUseBrowserLocale = jest.fn(() => "en-US");
+
+jest.mock("@/hooks/useBrowserLocale", () => ({
+  useBrowserLocale: () => mockUseBrowserLocale(),
+}));
 
 jest.mock("@/components/drops/view/item/content/media/MediaDisplay", () => ({
   __esModule: true,
@@ -77,6 +84,7 @@ describe("MyStreamWaveMyVote", () => {
     mockMediaDisplay.mockClear();
     mockIsCurationWave.mockReset();
     mockIsCurationWave.mockReturnValue(false);
+    mockUseBrowserLocale.mockReturnValue("en-US");
     (globalThis.getSelection as any) = () => ({ toString: () => "" });
   });
 
@@ -208,6 +216,31 @@ describe("MyStreamWaveMyVote", () => {
       fireEvent.click(targets[target]);
       expect(onToggleCheck).toHaveBeenCalledTimes(2);
       expect(onDropClick).not.toHaveBeenCalled();
+    }
+  );
+
+  it.each([
+    ["en-US", 1, "waves.leaderboard.grid.voters.one"],
+    ["en-US", 3, "waves.leaderboard.grid.voters.other"],
+    ["ar", 3, "waves.leaderboard.grid.voters.other"],
+  ] as const)(
+    "lets the %s message place the voter count (%i)",
+    (locale, count, key) => {
+      mockUseBrowserLocale.mockReturnValue(locale);
+      render(
+        <MyStreamWaveMyVote
+          drop={{ ...drop, raters_count: count }}
+          onDropClick={jest.fn()}
+        />
+      );
+
+      const formattedCount = formatInteger(locale, count);
+      const number = screen.getByText(formattedCount);
+      expect(number.parentElement).toHaveTextContent(
+        t(locale, key, { count: formattedCount }),
+        { normalizeWhitespace: true }
+      );
+      expect(number).toHaveClass("tw-font-semibold", "tw-text-iron-100");
     }
   );
 
