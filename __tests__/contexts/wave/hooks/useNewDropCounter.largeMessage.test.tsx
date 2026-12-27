@@ -53,18 +53,21 @@ const fullDrop = (data: Frame = {}) => ({
 });
 
 const setup = ({
-  activeWaveId = null,
+  activeWaveId: initialWaveId = null,
   testWave = wave,
+  otherWaves = [],
 }: {
   readonly activeWaveId?: string | null;
   readonly testWave?: Frame;
+  readonly otherWaves?: readonly Frame[];
 } = {}) => {
   const store = createWaveUnreadStore();
   const refetchWaves = jest.fn();
-  const waves = [testWave] as unknown as Parameters<
+  const waves = [testWave, ...otherWaves] as unknown as Parameters<
     typeof useNewDropCounter
   >[1];
   let profileId = "me-id";
+  let activeWaveId = initialWaveId;
   const wrapper = ({ children }: React.PropsWithChildren) => (
     <AuthContext.Provider
       value={
@@ -76,7 +79,7 @@ const setup = ({
       {children}
     </AuthContext.Provider>
   );
-  const { rerender } = renderHook(
+  const { rerender, result } = renderHook(
     () => useNewDropCounter(activeWaveId, waves, refetchWaves, { store }),
     { wrapper }
   );
@@ -86,6 +89,11 @@ const setup = ({
       profileId = "new-profile";
       rerender();
     },
+    openWave: (waveId: string | null) => {
+      activeWaveId = waveId;
+      rerender();
+    },
+    resetAll: () => act(() => result.current.resetAllWavesNewDropsCount()),
   };
 };
 
@@ -226,6 +234,100 @@ describe("a new large message whose details cannot be loaded", () => {
       count: 1,
       latestDropTimestamp: 2400,
       firstUnreadSerialNo: 30,
+    });
+  });
+
+  it("stays uncounted when a newer drop came in another wave", async () => {
+    const { unread } = setup({ otherWaves: [{ ...wave, id: "wave3" }] });
+    receive(
+      WsMessageType.DROP_UPDATE,
+      fullDrop({
+        id: "newer-drop",
+        wave: { id: "wave3" },
+        serial_no: 30,
+        created_at: 2400,
+      }),
+      2399
+    );
+    receiveLargeDrop(2500);
+    await finishRetries();
+    expect(unread()).toBeUndefined();
+  });
+
+  it.each([
+    ["it", { testWave: { ...wave, firstUnreadDropSerialNo: 23 } }],
+    [
+      "a newer drop in its wave",
+      { testWave: { ...wave, firstUnreadDropSerialNo: 25 } },
+    ],
+    [
+      "a newer drop in another wave",
+      { otherWaves: [{ ...wave, id: "wave3", firstUnreadDropSerialNo: 25 }] },
+    ],
+    [
+      "a newer drop in a followed subwave",
+      { testWave: { ...wave, firstUnreadFollowedSubwaveDropSerialNo: 25 } },
+    ],
+  ])(
+    "stays uncounted when the list was loaded with %s",
+    async (_name, options) => {
+      const { unread } = setup(options);
+      receiveLargeDrop(2500);
+      await finishRetries();
+      expect(loadDrop).toHaveBeenCalledTimes(ATTEMPTS);
+      expect(unread()).toBeUndefined();
+    }
+  );
+
+  it("is counted when the list was loaded with older unread drops only", async () => {
+    const { unread } = setup({
+      testWave: { ...wave, firstUnreadDropSerialNo: 22 },
+    });
+    receiveLargeDrop(2344);
+    await finishRetries();
+    expect(unread()).toMatchObject({ count: 1, firstUnreadSerialNo: 23 });
+  });
+
+  describe.each([
+    ["fails", false],
+    ["loads it", true],
+  ])("when the last attempt %s", (_name, loads) => {
+    beforeEach(() => {
+      if (!loads) return;
+      for (let attempt = 1; attempt < ATTEMPTS; attempt += 1) {
+        loadDrop.mockRejectedValueOnce(new Error("offline"));
+      }
+      loadDrop.mockResolvedValue(fullDrop({ created_at: 2344 }));
+    });
+
+    it("stays uncounted after its wave was opened and left", async () => {
+      const { unread, openWave } = setup();
+      receiveLargeDrop(2344);
+      openWave("wave2");
+      openWave(null);
+      await finishRetries();
+      expect(loadDrop).toHaveBeenCalledTimes(ATTEMPTS);
+      expect(unread()).toMatchObject({ count: 0, latestDropTimestamp: 2344 });
+    });
+
+    it("stays uncounted after all counts were reset", async () => {
+      const { unread, resetAll } = setup();
+      receiveLargeDrop(2344);
+      resetAll();
+      await finishRetries();
+      expect(loadDrop).toHaveBeenCalledTimes(ATTEMPTS);
+      expect(unread()).toMatchObject({ count: 0, latestDropTimestamp: 2344 });
+    });
+
+    it("is counted after another wave was opened and left", async () => {
+      const { unread, openWave } = setup({
+        otherWaves: [{ ...wave, id: "wave3" }],
+      });
+      receiveLargeDrop(2344);
+      openWave("wave3");
+      openWave(null);
+      await finishRetries();
+      expect(unread()?.count).toBe(1);
     });
   });
 
